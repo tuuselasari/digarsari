@@ -371,7 +371,7 @@
                       class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"></textarea>
                   </template>
                   <template x-if="field.type !== 'textarea'">
-                    <input :type="field.type === 'date' ? 'date' : 'text'" x-model="formModal.data.data_tambahan[field.key || field.name]" :required="Boolean(field.required)"
+                    <input :type="field.type === 'date' ? 'date' : (field.type === 'number' ? 'number' : 'text')" x-model="formModal.data.data_tambahan[field.key || field.name]" :required="Boolean(field.required)"
                       class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                   </template>
                 </div>
@@ -523,7 +523,7 @@
   <!-- =================================================================== -->
   <div x-show="printMode === 'SINGLE' && previewModal.item"
     style="font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.5; color: #000000;"
-    class="print-only hidden print:block p-8 bg-white">
+    class="print-only hidden print:block pt-0 px-2 pb-2 bg-white">
     <div class="kop-surat-placeholder mb-4"></div>
 
     <div class="text-center my-5">
@@ -578,11 +578,11 @@
       </tbody>
     </table>
 
-    <div style="font-size: 12pt;" class="text-justify mb-4 indent-8"
+    <div style="font-size: 12pt; text-indent: 0; text-align: left;" class="mb-4"
       x-html="previewModal.renderedHtml"></div>
 
     <p class="text-justify mb-8 indent-8">
-      Demikian surat keterangan ini dibuat dengan sebenarnya untuk dapat dipergunakan sebagaimana mestinya.
+      Demikian surat keterangan ini dibuat dengan sebenarnya agar dapat dipergunakan <span x-text="formatKalimatPenutupKeperluan(previewModal.item?.keperluan)"></span>
     </p>
 
     <div style="font-size: 12pt;" class="flex justify-end mt-8">
@@ -683,9 +683,9 @@
 
 <script>
 /**
- * ============================================================================
- * DIGARSARI — Co-Located Controller: keteranganModule (fe.09_Keterangan.html)
- * ============================================================================
+- ============================================================================
+- DIGARSARI — Co-Located Controller: keteranganModule (fe.09_Keterangan.html)
+- ============================================================================
  */
 (function () {
   'use strict';
@@ -705,6 +705,103 @@
       ? window.DIGARSARI_UTILS.generateRequestId(prefix)
       : ((prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9));
   }
+
+  function parseSchemaFieldsSafe(rawSchema) {
+    var parsed = rawSchema;
+    if (typeof parsed === 'string') {
+      var trimmed = parsed.trim();
+      if (!trimmed) return [];
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch (e) {
+        return [];
+      }
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(function (f) {
+      if (!f || typeof f !== 'object') return null;
+      var k = String(f.key || f.name || '').trim();
+      if (!k) return null;
+      return {
+        key: k,
+        label: String(f.label || k).trim(),
+        type: String(f.type || 'text').trim() || 'text',
+        required: Boolean(f.required)
+      };
+    }).filter(Boolean);
+  }
+
+  function parseAngkaId(val) {
+    if (val === null || val === undefined || val === '') return 0;
+    if (typeof val === 'number') return isNaN(val) ? 0 : val;
+    var s = String(val).trim().replace(/,-$/g, '').replace(/rp/gi, '').replace(/\s+/g, '');
+    if (!s) return 0;
+    if (s.indexOf(',') !== -1) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+      s = s.replace(/\./g, '');
+    }
+    var n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function formatAngkaId(val, maxDesimal) {
+    var n = parseAngkaId(val);
+    var dec = (typeof maxDesimal === 'number') ? maxDesimal : 2;
+    var fixed = Math.abs(n) % 1 === 0 ? String(Math.round(n)) : n.toFixed(dec).replace(/0+$/, '').replace(/\.$/, '');
+    var parts = fixed.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return parts.join(',');
+  }
+
+  function formatNominalRupiahSurat(val, kosongkanJikaNol) {
+    var n = parseAngkaId(val);
+    if (n === 0 && kosongkanJikaNol) return ',-';
+    var parts = n.toFixed(2).split('.');
+    var intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return intPart + ',' + parts[1] + ',-';
+  }
+
+  function formatNilaiVariabelOtomatis(key, val) {
+    if (val === null || val === undefined || val === '') return '';
+    var k = String(key || '').toLowerCase();
+
+    // Deteksi variabel bertema luas (luas_bumi, luas_bangunan, luas_tanah, dll.)
+    if (/(luas)/.test(k)) {
+      return formatAngkaId(val, 2);
+    }
+
+    // Deteksi variabel bertema nominal / harga / biaya / jumlah / nilai / tarif
+    if (/(nominal|harga|jumlah|total|tarif|nilai|biaya)/.test(k)) {
+      var kosongkanNol = /(bangunan|biaya|tarif)/.test(k) && !/(bumi|jumlah|total|nominal)/.test(k);
+      return formatNominalRupiahSurat(val, kosongkanNol);
+    }
+
+    return String(val);
+  }
+
+  function formatKalimatPenutupKeperluan(rawKeperluan) {
+    var bersih = String(rawKeperluan === null || rawKeperluan === undefined ? '' : rawKeperluan)
+      .trim()
+      .replace(/\.+$/g, '')
+      .trim();
+
+    if (!bersih || bersih === '-') {
+      return 'sebagaimana mestinya.';
+    }
+
+    var tanpaAwalan = bersih
+      .replace(/^(?:untuk\s+keperluan|keperluan\s+untuk|keperluan|untuk)\s+/i, '')
+      .replace(/\.+$/g, '')
+      .trim();
+
+    if (!tanpaAwalan || tanpaAwalan === '-') {
+      return 'sebagaimana mestinya.';
+    }
+
+    return 'untuk keperluan ' + tanpaAwalan + '.';
+  }
+  window.formatKalimatPenutupKeperluan = formatKalimatPenutupKeperluan;
 
   window.keteranganModule = function () {
     return {
@@ -761,6 +858,10 @@
         }
       },
 
+      formatPenutupKeperluan: function (rawKeperluan) {
+        return formatKalimatPenutupKeperluan(rawKeperluan);
+      },
+
       loadAllData: async function (forceToast) {
         await Promise.all([this.loadTemplates(), this.loadKeteranganList()]);
         if (forceToast) this.notifyToast('Data register surat keterangan diperbarui.', 'success');
@@ -769,7 +870,13 @@
       loadTemplates: async function () {
         try {
           var res = await window.callApi('keterangan:templates', {}, { silent: true });
-          if (res && res.success && Array.isArray(res.templates)) this.templates = res.templates;
+          if (res && res.success && Array.isArray(res.templates)) {
+            this.templates = res.templates.map(function (t) {
+              return Object.assign({}, t, {
+                schema_fields: parseSchemaFieldsSafe(t.schema_fields !== undefined ? t.schema_fields : t.SCHEMA_FIELD_JSON)
+              });
+            });
+          }
         } catch (err) {}
       },
 
@@ -799,7 +906,7 @@
       activeTemplateSchemaFields: function () {
         var kode = String((this.formModal.data && this.formModal.data.kode_jenis) || '').toUpperCase();
         var found = this.templates.find(function (t) { return String(t.kode_jenis || '').toUpperCase() === kode; });
-        return (found && Array.isArray(found.schema_fields)) ? found.schema_fields : [];
+        return found ? parseSchemaFieldsSafe(found.schema_fields !== undefined ? found.schema_fields : found.SCHEMA_FIELD_JSON) : [];
       },
 
       onTemplateChange: function () {
@@ -851,7 +958,7 @@
           jenis_keterangan: item.jenis_keterangan || 'Surat Keterangan',
           template_id: item.template_id || '',
           template_versi: item.template_versi || '1.0',
-          kode_klasifikasi: '400.12.1',
+          kode_klasifikasi: item.kode_klasifikasi || '400.12.1',
           tgl_surat: item.tgl_surat || '',
           penduduk_id: item.penduduk_id || '',
           pemohon_nama: item.pemohon_nama === '-' ? '' : (item.pemohon_nama || ''),
@@ -980,6 +1087,13 @@
         });
         var body = (tpl && tpl.body_template_html) ||
           'Menerangkan bahwa pemohon tersebut di atas adalah warga Desa Selasari, Kecamatan Parigi, Kabupaten Pangandaran, yang memerlukan surat keterangan ini untuk keperluan: {{keperluan}}.';
+
+        var rawTambahan = Object.assign({}, item.data_tambahan || {});
+        var sumBumiBangunan = parseAngkaId(rawTambahan.harga_bumi) + parseAngkaId(rawTambahan.harga_bangunan);
+        if (rawTambahan.harga_jumlah === undefined && (rawTambahan.harga_bumi !== undefined || rawTambahan.harga_bangunan !== undefined)) {
+          rawTambahan.harga_jumlah = sumBumiBangunan;
+        }
+
         var mapVars = Object.assign({
           NO_SURAT: item.no_surat || '-',
           NO_REGISTER: item.no_register || '-',
@@ -991,11 +1105,27 @@
           ALAMAT: item.pemohon_alamat || '-',
           KEPERLUAN: item.keperluan || '-',
           JENIS_KETERANGAN: item.jenis_keterangan || 'Surat Keterangan'
-        }, item.data_tambahan || {});
+        }, rawTambahan);
+
+        var escapeFn = (typeof window.escapeHtml === 'function')
+          ? window.escapeHtml
+          : function (s) {
+              return String(s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            };
 
         return body.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, function (_, k) {
-          var v = mapVars[k] !== undefined ? mapVars[k] : (mapVars[String(k).toUpperCase()] !== undefined ? mapVars[String(k).toUpperCase()] : mapVars[String(k).toLowerCase()]);
-          return (v !== undefined && v !== '') ? window.escapeHtml(v) : '-';
+          var v = mapVars[k] !== undefined
+            ? mapVars[k]
+            : (mapVars[String(k).toUpperCase()] !== undefined
+              ? mapVars[String(k).toUpperCase()]
+              : mapVars[String(k).toLowerCase()]);
+          if (v === undefined || v === '') return '-';
+          var formatted = formatNilaiVariabelOtomatis(k, v);
+          return escapeFn(formatted);
         });
       },
 
@@ -1064,14 +1194,23 @@
       },
 
       printSingleSurat: function () {
+        var self = this;
         this.printMode = 'SINGLE';
-        if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat(getConfig());
-        var wasDark = document.documentElement.classList.contains('dark');
-        if (wasDark) document.documentElement.classList.remove('dark');
         this.$nextTick(function () {
           setTimeout(function () {
-            window.print();
-            if (wasDark) document.documentElement.classList.add('dark');
+            if (typeof window.executeSafePrint === 'function') {
+              window.executeSafePrint('print-mode-keterangan-single');
+              setTimeout(function () {
+                self.printMode = 'REGISTER';
+              }, 300);
+            } else {
+              if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat(getConfig());
+              var wasDark = document.documentElement.classList.contains('dark');
+              if (wasDark) document.documentElement.classList.remove('dark');
+              window.print();
+              if (wasDark) document.documentElement.classList.add('dark');
+              self.printMode = 'REGISTER';
+            }
           }, 80);
         });
       },

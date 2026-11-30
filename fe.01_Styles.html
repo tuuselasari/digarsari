@@ -329,7 +329,8 @@
     body.print-mode-rekap-tugas,
     body.print-mode-spd-rekap-tugas,
     body.print-mode-buku-rekap-tugas,
-    body.print-mode-disposisi {
+    body.print-mode-disposisi,
+    body.print-mode-keterangan-single {
       page: portrait_f4;
     }
 
@@ -558,10 +559,16 @@
       height: 11px !important;
     }
 
-    table {
+    table:not(.tabel-naskah-tetap) {
       page-break-inside: auto !important;
       width: 100% !important;
       max-width: 100% !important;
+      border-collapse: collapse !important;
+    }
+
+    table.tabel-naskah-tetap {
+      page-break-inside: auto !important;
+      table-layout: fixed !important;
       border-collapse: collapse !important;
     }
 

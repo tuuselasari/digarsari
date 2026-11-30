@@ -61,7 +61,7 @@
                var payload = Object.assign({}, this.userForm, {
                  request_id: window.DIGARSARI_UTILS.generateRequestId('USR')
                });
-               var res = await callApi('users:save', payload, { loadingText: 'Menyimpan akun pengguna...' });
+               var res = await window.callApi('users:save', payload, { loadingText: 'Menyimpan akun pengguna...' });
                if (res.success) {
                  $store.app.notify(res.message, 'success');
                  this.userForm = { id: '', name: '', username: '', email: '', password: '', role: 'STAF' };
@@ -198,7 +198,7 @@
           <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Kode Klasifikasi</label>
           <input type="text"
                  x-model="klasifikasiForm.kode"
-                 placeholder="Contoh: MD.01.02.01 atau 400.10.3"
+                 placeholder="Contoh: 400.12.1 atau MD.01.02.01"
                  required
                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold uppercase">
         </div>
@@ -348,7 +348,7 @@
         <div class="flex items-center gap-2">
           <span class="material-symbols-outlined text-indigo-600 text-[20px]">edit_document</span>
           <h4 class="text-sm font-black uppercase text-slate-800 dark:text-white"
-              x-text="templateForm.id ? ('Edit Template: ' + templateForm.nama_template) : 'Editor & Live Viewer Template Surat Baru'"></h4>
+              x-text="templateForm.id ? ('Edit Template: ' + templateForm.nama_template + ' (' + templateForm.id + ')') : 'Editor & Live Viewer Template Surat Baru'"></h4>
         </div>
 
         <div class="inline-flex p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
@@ -398,7 +398,7 @@
                      class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold uppercase">
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Status</label>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Status Template</label>
               <select x-model="templateForm.status_template"
                       class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
                 <option value="AKTIF">AKTIF</option>
@@ -423,10 +423,116 @@
             </div>
           </div>
 
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Nomor Regulasi</label>
+              <input type="text" x-model="templateForm.nomor_regulasi" placeholder="Permendagri 47/2016 & Perbup 8/2024"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tahun Regulasi</label>
+              <input type="text" x-model="templateForm.tahun_regulasi" placeholder="2024"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Versi</label>
+              <input type="text" x-model="templateForm.versi" placeholder="1"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono">
+            </div>
+          </div>
+
           <div>
             <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Dasar Hukum / Regulasi</label>
             <input type="text" x-model="templateForm.dasar_hukum"
+                   placeholder="Permendagri Nomor 47 Tahun 2016 Pasal 4 ayat (1) huruf b..."
                    class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Pasal / Lampiran</label>
+              <input type="text" x-model="templateForm.pasal_lampiran" placeholder="Pasal 4 ayat (1) huruf b"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tgl Mulai Berlaku</label>
+              <input type="date" x-model="templateForm.tgl_mulai_berlaku"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Verifikasi Regulasi</label>
+              <select x-model="templateForm.verifikasi_regulasi"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                <option value="OPERASIONAL_DESA">OPERASIONAL_DESA</option>
+                <option value="TERVERIFIKASI">TERVERIFIKASI</option>
+                <option value="DRAFT">DRAFT</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Ukuran Kertas</label>
+              <select x-model="templateForm.ukuran_kertas"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                <option value="F4">F4</option>
+                <option value="A4">A4</option>
+                <option value="LEGAL">LEGAL</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Orientasi Cetak</label>
+              <select x-model="templateForm.orientasi"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                <option value="PORTRAIT">PORTRAIT</option>
+                <option value="LANDSCAPE">LANDSCAPE</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Pengaturan Field Dinamis (SCHEMA_FIELD_JSON) -->
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Field Dinamis Form Pelayanan (<span class="font-mono text-[11px]">SCHEMA_FIELD_JSON</span>)
+              </label>
+              <button type="button" @click="addSchemaFieldRow()"
+                      class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer">
+                + Tambah Field
+              </button>
+            </div>
+
+            <template x-if="templateForm.schema_fields.length === 0">
+              <p class="text-[11px] text-slate-500">Belum ada field tambahan khusus. Klik <strong>+ Tambah Field</strong> untuk membuat variabel dinamis seperti <span class="font-mono">tujuan_domisili</span> atau <span class="font-mono">nama_usaha</span>.</p>
+            </template>
+
+            <div class="space-y-2">
+              <template x-for="(sf, idx) in templateForm.schema_fields" :key="idx">
+                <div class="grid grid-cols-12 gap-2 items-center bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <input type="text" x-model="sf.key" placeholder="key_field"
+                         class="col-span-4 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-transparent text-[11px] font-mono font-bold">
+                  <input type="text" x-model="sf.label" placeholder="Label di Form"
+                         class="col-span-4 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-transparent text-[11px]">
+                  <select x-model="sf.type"
+                          class="col-span-2 px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px]">
+                    <option value="text">text</option>
+                    <option value="textarea">textarea</option>
+                    <option value="date">date</option>
+                    <option value="number">number</option>
+                  </select>
+                  <div class="col-span-2 flex items-center justify-end gap-1">
+                    <label class="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300" title="Wajib diisi">
+                      <input type="checkbox" x-model="sf.required" class="rounded">
+                      <span>Req</span>
+                    </label>
+                    <button type="button" @click="removeSchemaFieldRow(idx)" title="Hapus field"
+                            class="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer">
+                      <span class="material-symbols-outlined text-[15px]">close</span>
+                    </button>
+                  </div>
+                </div>
+              </template>
+            </div>
           </div>
 
           <div class="space-y-1.5">
@@ -446,7 +552,7 @@
 
             <div class="flex flex-wrap items-center gap-1 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
               <span class="text-[10px] font-bold uppercase text-slate-400 mr-1">Sisip Variabel:</span>
-              <template x-for="tok in templateTokens" :key="tok">
+              <template x-for="tok in activeTemplateTokens" :key="tok">
                 <button type="button"
                         @click="insertTokenToTemplate(tok)"
                         class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-mono text-[10px] font-bold transition cursor-pointer"
@@ -480,20 +586,20 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
               <span class="material-symbols-outlined text-[16px] text-emerald-600">visibility</span>
-              <span>Live Viewer Naskah Surat (Arial 12pt)</span>
+              <span>Live Viewer Naskah Surat (<span x-text="templateForm.ukuran_kertas || 'F4'"></span> • <span x-text="templateForm.orientasi || 'PORTRAIT'"></span>)</span>
             </span>
             <span class="text-[11px] text-slate-400">Sorotan kuning = variabel terisi otomatis</span>
           </div>
 
           <div style="font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.5; color: #000000;"
-               class="p-6 rounded-2xl border border-slate-300 bg-white shadow-inner max-h-[540px] overflow-y-auto">
+               class="p-6 rounded-2xl border border-slate-300 bg-white shadow-inner max-h-[680px] overflow-y-auto">
             <div x-html="liveKopSuratPreviewHtml"></div>
 
             <div class="text-center my-4">
               <div class="font-bold uppercase underline"
                    x-text="templateForm.nama_template || 'SURAT KETERANGAN'"></div>
               <div class="mt-0.5">
-                Nomor: B/<span x-text="templateForm.kode_klasifikasi || '400.12.1'"></span>/001-SK/XI/2026
+                Nomor: <span x-text="(templateForm.kode_klasifikasi || '400.12.1') + '/001-Ket./' + (($store.app.config && $store.app.config.KODE_DESA) || '01.2006') + '/' + ($store.app.selectedYear || new Date().getFullYear())"></span>
               </div>
             </div>
 
@@ -506,10 +612,10 @@
 
             <table class="w-full mb-3 ml-4 text-[10.5pt]">
               <tbody>
-                <tr><td class="w-40">Nama Lengkap</td><td class="w-3">:</td><td class="font-bold" x-text="templateSampleData.NAMA"></td></tr>
-                <tr><td>NIK</td><td>:</td><td x-text="templateSampleData.NIK_MASKED"></td></tr>
-                <tr><td>Tempat, Tgl Lahir</td><td>:</td><td x-text="templateSampleData.TTL"></td></tr>
-                <tr><td>Alamat</td><td>:</td><td x-text="templateSampleData.ALAMAT"></td></tr>
+                <tr><td class="w-40">Nama Lengkap</td><td class="w-3">:</td><td class="font-bold" x-text="activeSampleData.NAMA"></td></tr>
+                <tr><td>NIK</td><td>:</td><td x-text="activeSampleData.NIK_MASKED"></td></tr>
+                <tr><td>Tempat, Tgl Lahir</td><td>:</td><td x-text="activeSampleData.TTL"></td></tr>
+                <tr><td>Alamat</td><td>:</td><td x-text="activeSampleData.ALAMAT"></td></tr>
               </tbody>
             </table>
 
@@ -521,7 +627,7 @@
 
             <div class="flex justify-end mt-4">
               <div class="w-64 text-center">
-                <div>Selasari, 29 November 2026</div>
+                <div><span x-text="($store.app.config && $store.app.config.DESA) || 'Selasari'"></span>, 29 November 2026</div>
                 <div>Kepala Desa <span x-text="($store.app.config && $store.app.config.DESA) || 'Selasari'"></span></div>
                 <div class="h-14"></div>
                 <div class="font-bold underline uppercase"
@@ -556,7 +662,7 @@
             <tr class="bg-slate-50 dark:bg-slate-800 font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
               <th class="py-3 px-3">Klasifikasi</th>
               <th class="py-3 px-3">Jenis Surat</th>
-              <th class="py-3 px-3">Dasar Hukum</th>
+              <th class="py-3 px-3">Dasar Hukum &amp; Field</th>
               <th class="py-3 px-3">Status</th>
               <th class="py-3 px-3 text-right">Aksi</th>
             </tr>
@@ -567,9 +673,14 @@
                 <td class="py-2.5 px-3 font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap" x-text="tpl.kode_klasifikasi"></td>
                 <td class="py-2.5 px-3">
                   <div class="font-bold text-slate-800 dark:text-slate-200" x-text="tpl.nama_template"></div>
-                  <div class="text-[10px] font-mono text-slate-500" x-text="tpl.kode_jenis + ' • ' + tpl.kategori_modul"></div>
+                  <div class="text-[10px] font-mono text-slate-500" x-text="(tpl.id ? tpl.id + ' • ' : '') + tpl.kode_jenis + ' • ' + tpl.kategori_modul + ' • ' + (tpl.ukuran_kertas || 'F4') + '/' + (tpl.orientasi || 'PORTRAIT')"></div>
                 </td>
-                <td class="py-2.5 px-3 text-slate-500" x-text="tpl.dasar_hukum || '-'"></td>
+                <td class="py-2.5 px-3 text-slate-500">
+                  <div x-text="tpl.dasar_hukum || '-'"></div>
+                  <div class="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 mt-0.5"
+                       x-show="Array.isArray(tpl.schema_fields) && tpl.schema_fields.length > 0"
+                       x-text="'Field: ' + (tpl.schema_fields || []).map(function(f){ return '{{' + (f.key || f.name) + '}}'; }).join(', ')"></div>
+                </td>
                 <td class="py-2.5 px-3">
                   <span :class="tpl.status_template === 'NONAKTIF' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'"
                         class="px-2 py-0.5 rounded font-bold text-[10px]" x-text="tpl.status_template"></span>
@@ -712,7 +823,7 @@
              }
              this.saving = true;
              try {
-               var res = await callApi('auth:updateProfile', {
+               var res = await window.callApi('auth:updateProfile', {
                  name: this.name.trim(),
                  email: this.email.trim(),
                  password: this.password,
@@ -763,12 +874,21 @@
 
 <script>
 /**
- * ============================================================================
- * DIGARSARI — fe.12_AdminUtility.html Controller (adminMasterModule)
- * ============================================================================
+- ============================================================================
+- DIGARSARI — fe.12_AdminUtility.html Controller (adminMasterModule)
+- ============================================================================
  */
 (function () {
   'use strict';
+
+  var BASE_TOKENS = ['{{keperluan}}', '{{NAMA}}', '{{NIK_MASKED}}', '{{TTL}}', '{{ALAMAT}}'];
+  var FIELD_SAMPLE_DEFAULTS = {
+    tujuan_domisili: 'Persyaratan Administrasi Kependudukan & Perbankan',
+    sejak_tahun: '2015',
+    nama_usaha: 'Warung Sembako Barokah',
+    jenis_usaha: 'Perdagangan Eceran',
+    lokasi_usaha: 'Dusun Cikawung RT 001 RW 012, Desa Selasari'
+  };
 
   function getStore() {
     return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
@@ -784,6 +904,31 @@
     return (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.generateRequestId === 'function')
       ? window.DIGARSARI_UTILS.generateRequestId(prefix)
       : ((prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9));
+  }
+
+  function normalizeSchemaFields(rawSchema) {
+    var parsed = rawSchema;
+    if (typeof parsed === 'string') {
+      var clean = parsed.trim();
+      if (!clean) return [];
+      try {
+        parsed = JSON.parse(clean);
+      } catch (e) {
+        return [];
+      }
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(function (f) {
+      if (!f || typeof f !== 'object') return null;
+      var k = String(f.key || f.name || '').trim();
+      if (!k) return null;
+      return {
+        key: k,
+        label: String(f.label || k).trim(),
+        type: String(f.type || 'text').trim() || 'text',
+        required: Boolean(f.required)
+      };
+    }).filter(Boolean);
   }
 
   window.adminMasterModule = function () {
@@ -809,26 +954,39 @@
       loadingTemplates: false,
       savingTemplate: false,
       templateRows: [],
-      templateTokens: ['{{keperluan}}', '{{NAMA}}', '{{NIK_MASKED}}', '{{TTL}}', '{{ALAMAT}}', '{{nama_usaha}}', '{{jenis_usaha}}', '{{lokasi_usaha}}'],
       templateSampleData: {
         NAMA: 'BARON ALFONSO',
         NIK_MASKED: '3218********0002',
         TTL: 'Ciamis, 12 Desember 1992',
-        ALAMAT: 'Dusun Selasari RT 001 RW 002 Desa Selasari',
+        ALAMAT: 'Dusun Cikawung RT 001 RW 012, Desa Selasari',
         keperluan: 'Persyaratan Administrasi Perbankan / KIP Kuliah',
+        tujuan_domisili: 'Persyaratan Administrasi Kependudukan & Perbankan',
+        sejak_tahun: '2015',
         nama_usaha: 'Warung Sembako Barokah',
         jenis_usaha: 'Perdagangan Eceran',
-        lokasi_usaha: 'Dusun Selasari RT 001 RW 002'
+        lokasi_usaha: 'Dusun Cikawung RT 001 RW 012, Desa Selasari'
       },
       templateForm: {
         id: '',
-        kode_jenis: '',
-        nama_template: '',
+        kode_jenis: 'SK_DOMISILI',
+        nama_template: 'Surat Keterangan Domisili',
         kategori_modul: 'SURAT_KETERANGAN',
         kode_klasifikasi: '400.12.1',
-        dasar_hukum: 'Permendagri Nomor 47 Tahun 2016',
+        dasar_hukum: 'Permendagri Nomor 47 Tahun 2016 Pasal 4 ayat (1) huruf b & Perbup Pangandaran Nomor 8 Tahun 2024',
+        nomor_regulasi: 'Permendagri 47/2016 & Perbup 8/2024',
+        tahun_regulasi: '2024',
+        pasal_lampiran: 'Pasal 4 ayat (1) huruf b',
+        versi: '1',
+        tgl_mulai_berlaku: '2024-01-01',
         status_template: 'AKTIF',
-        body_template_html: '<p>Menerangkan bahwa yang bersangkutan benar warga Desa Selasari untuk keperluan: <strong>{{keperluan}}</strong>.</p>'
+        verifikasi_regulasi: 'OPERASIONAL_DESA',
+        ukuran_kertas: 'F4',
+        orientasi: 'PORTRAIT',
+        schema_fields: [
+          { key: 'tujuan_domisili', label: 'Keperluan / Tujuan Domisili', type: 'text', required: true },
+          { key: 'sejak_tahun', label: 'Berdomisili Sejak Tahun', type: 'text', required: false }
+        ],
+        body_template_html: '<p>Menerangkan bahwa warga tersebut sedang berdomisili di Desa Selasari sejak {{sejak_tahun}}. Adapun surat keterangan ini akan digunakan untuk keperluan: <strong>{{tujuan_domisili}}</strong>.</p>'
       },
       configSearch: '',
       configItems: [],
@@ -996,9 +1154,52 @@
         return (this.templateRows || []).filter(function (row) {
           if (mod !== 'ALL' && String(row.kategori_modul || '').toUpperCase() !== mod) return false;
           if (!q) return true;
-          var hay = [row.kode_klasifikasi, row.kode_jenis, row.nama_template, row.kategori_modul, row.dasar_hukum].join(' ').toLowerCase();
+          var hay = [row.id, row.kode_klasifikasi, row.kode_jenis, row.nama_template, row.kategori_modul, row.dasar_hukum, row.nomor_regulasi].join(' ').toLowerCase();
           return hay.indexOf(q) !== -1;
         });
+      },
+
+      get activeTemplateTokens() {
+        var list = BASE_TOKENS.slice();
+        var schema = Array.isArray(this.templateForm.schema_fields) ? this.templateForm.schema_fields : [];
+        schema.forEach(function (f) {
+          var k = String((f && (f.key || f.name)) || '').trim();
+          if (k) {
+            var tok = '{{' + k + '}}';
+            if (list.indexOf(tok) === -1) list.push(tok);
+          }
+        });
+        return list;
+      },
+
+      get activeSampleData() {
+        var merged = Object.assign({}, this.templateSampleData || {});
+        var schema = Array.isArray(this.templateForm.schema_fields) ? this.templateForm.schema_fields : [];
+        schema.forEach(function (f) {
+          var k = String((f && (f.key || f.name)) || '').trim();
+          if (!k) return;
+          if (merged[k] === undefined || merged[k] === '') {
+            merged[k] = FIELD_SAMPLE_DEFAULTS[k] || ('Contoh ' + (f.label || k));
+          }
+        });
+        return merged;
+      },
+
+      addSchemaFieldRow: function () {
+        if (!Array.isArray(this.templateForm.schema_fields)) {
+          this.templateForm.schema_fields = [];
+        }
+        this.templateForm.schema_fields.push({
+          key: '',
+          label: '',
+          type: 'text',
+          required: false
+        });
+      },
+
+      removeSchemaFieldRow: function (idx) {
+        if (!Array.isArray(this.templateForm.schema_fields)) return;
+        this.templateForm.schema_fields.splice(idx, 1);
       },
 
       insertTokenToTemplate: function (tokenText) {
@@ -1040,7 +1241,7 @@
         if (!rawHtml) {
           rawHtml = '<p>Menerangkan bahwa pemohon tersebut di atas benar warga Desa Selasari untuk keperluan: <strong>{{keperluan}}</strong>.</p>';
         }
-        var samples = this.templateSampleData || {};
+        var samples = this.activeSampleData || {};
         return rawHtml.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, function (_, key) {
           var val = samples[key] !== undefined ? samples[key] : (samples[key.toLowerCase()] !== undefined ? samples[key.toLowerCase()] : samples[key.toUpperCase()]);
           if (val !== undefined && val !== '') {
@@ -1063,8 +1264,22 @@
 
       resetTemplateForm: function () {
         this.templateForm = {
-          id: '', kode_jenis: '', nama_template: '', kategori_modul: 'SURAT_KETERANGAN',
-          kode_klasifikasi: '400.12.1', dasar_hukum: 'Permendagri Nomor 47 Tahun 2016', status_template: 'AKTIF',
+          id: '',
+          kode_jenis: '',
+          nama_template: '',
+          kategori_modul: 'SURAT_KETERANGAN',
+          kode_klasifikasi: '400.12.1',
+          dasar_hukum: 'Permendagri Nomor 47 Tahun 2016 Pasal 4 ayat (1) huruf b',
+          nomor_regulasi: 'Permendagri 47/2016',
+          tahun_regulasi: String(new Date().getFullYear()),
+          pasal_lampiran: 'Pasal 4 ayat (1) huruf b',
+          versi: '1',
+          tgl_mulai_berlaku: '2024-01-01',
+          status_template: 'AKTIF',
+          verifikasi_regulasi: 'OPERASIONAL_DESA',
+          ukuran_kertas: 'F4',
+          orientasi: 'PORTRAIT',
+          schema_fields: [],
           body_template_html: '<p>Menerangkan bahwa yang bersangkutan benar warga Desa Selasari untuk keperluan: <strong>{{keperluan}}</strong>.</p>'
         };
       },
@@ -1072,10 +1287,22 @@
       editTemplateRow: function (row) {
         if (!row) return;
         this.templateForm = {
-          id: row.id || '', kode_jenis: row.kode_jenis || '', nama_template: row.nama_template || '',
-          kategori_modul: row.kategori_modul || 'SURAT_KETERANGAN', kode_klasifikasi: row.kode_klasifikasi || '400.12.1',
+          id: row.id || '',
+          kode_jenis: row.kode_jenis || '',
+          nama_template: row.nama_template || '',
+          kategori_modul: row.kategori_modul || 'SURAT_KETERANGAN',
+          kode_klasifikasi: row.kode_klasifikasi || '400.12.1',
           dasar_hukum: row.dasar_hukum || '',
+          nomor_regulasi: row.nomor_regulasi || '',
+          tahun_regulasi: row.tahun_regulasi || '',
+          pasal_lampiran: row.pasal_lampiran || '',
+          versi: row.versi || '1',
+          tgl_mulai_berlaku: row.tgl_mulai_berlaku || '2024-01-01',
           status_template: (String(row.status_template || 'AKTIF').toUpperCase() === 'NONAKTIF') ? 'NONAKTIF' : 'AKTIF',
+          verifikasi_regulasi: row.verifikasi_regulasi || 'OPERASIONAL_DESA',
+          ukuran_kertas: row.ukuran_kertas || 'F4',
+          orientasi: row.orientasi || 'PORTRAIT',
+          schema_fields: normalizeSchemaFields(row.schema_fields !== undefined ? row.schema_fields : row.SCHEMA_FIELD_JSON),
           body_template_html: row.body_template_html || ''
         };
       },
@@ -1083,10 +1310,23 @@
       duplicateTemplateRow: function (row) {
         if (!row) return;
         this.templateForm = {
-          id: '', kode_jenis: (row.kode_jenis || 'SK_BARU') + '_COPY',
+          id: '',
+          kode_jenis: (row.kode_jenis || 'SK_BARU') + '_COPY',
           nama_template: (row.nama_template || 'Surat Keterangan') + ' (Salinan)',
-          kategori_modul: row.kategori_modul || 'SURAT_KETERANGAN', kode_klasifikasi: row.kode_klasifikasi || '400.12.1',
-          dasar_hukum: row.dasar_hukum || '', status_template: 'AKTIF', body_template_html: row.body_template_html || ''
+          kategori_modul: row.kategori_modul || 'SURAT_KETERANGAN',
+          kode_klasifikasi: row.kode_klasifikasi || '400.12.1',
+          dasar_hukum: row.dasar_hukum || '',
+          nomor_regulasi: row.nomor_regulasi || '',
+          tahun_regulasi: row.tahun_regulasi || '',
+          pasal_lampiran: row.pasal_lampiran || '',
+          versi: row.versi || '1',
+          tgl_mulai_berlaku: row.tgl_mulai_berlaku || '2024-01-01',
+          status_template: 'AKTIF',
+          verifikasi_regulasi: row.verifikasi_regulasi || 'OPERASIONAL_DESA',
+          ukuran_kertas: row.ukuran_kertas || 'F4',
+          orientasi: row.orientasi || 'PORTRAIT',
+          schema_fields: normalizeSchemaFields(row.schema_fields !== undefined ? row.schema_fields : row.SCHEMA_FIELD_JSON),
+          body_template_html: row.body_template_html || ''
         };
         if (this.$store.app) this.$store.app.notify('Template disalin ke editor. Silakan ubah kode jenis lalu simpan.', 'info');
       },
@@ -1097,7 +1337,11 @@
         try {
           var res = await window.callApi('keterangan:templates', { includeInactive: true }, { silent: true });
           if (res && res.success && Array.isArray(res.templates)) {
-            this.templateRows = res.templates;
+            this.templateRows = res.templates.map(function (tpl) {
+              return Object.assign({}, tpl, {
+                schema_fields: normalizeSchemaFields(tpl.schema_fields !== undefined ? tpl.schema_fields : tpl.SCHEMA_FIELD_JSON)
+              });
+            });
           }
         } finally {
           this.loadingTemplates = false;
@@ -1113,10 +1357,29 @@
           if (store) store.notify('Kode Jenis, Nama Jenis Surat, dan Kode Klasifikasi wajib diisi.', 'warning');
           return;
         }
+
+        var cleanSchemaFields = (Array.isArray(this.templateForm.schema_fields) ? this.templateForm.schema_fields : [])
+          .map(function (f) {
+            var k = String((f && (f.key || f.name)) || '').trim().replace(/\s+/g, '_');
+            var lbl = String((f && f.label) || '').trim();
+            if (!k || !lbl) return null;
+            return {
+              key: k,
+              label: lbl,
+              type: String((f && f.type) || 'text').trim() || 'text',
+              required: Boolean(f && f.required)
+            };
+          })
+          .filter(Boolean);
+
         this.savingTemplate = true;
         try {
           var payload = Object.assign({}, this.templateForm, {
-            kode_jenis: kodeJenis, nama_template: namaTpl, kode_klasifikasi: kodeKlas,
+            kode_jenis: kodeJenis,
+            nama_template: namaTpl,
+            kode_klasifikasi: kodeKlas,
+            schema_fields: cleanSchemaFields,
+            SCHEMA_FIELD_JSON: JSON.stringify(cleanSchemaFields),
             request_id: genReqId('TPL')
           });
           var res = await window.callApi('system:saveTemplate', payload, { loadingText: 'Menyimpan TEMPLATE_SURAT...' });
@@ -1145,7 +1408,7 @@
         var defaultMeta = {
           DESA: { value: 'SELASARI', ket: 'Nama Desa' },
           KODE_DESA: { value: '01.2006', ket: 'Kode Desa Pangandaran langsung' },
-          ALAMAT: { value: 'Jln. Raya Selasari No. 01 Kec. Parigi Kab. Pangandaran 46393', ket: 'Alamat Kantor Desa' },
+          ALAMAT: { value: 'Jalan Raya Selasari Nomor 987, Selasari, Parigi, Pangandaran, Kode Pos 46393', ket: 'Alamat Kantor Desa' },
           KONTAK: { value: 'Email: pemdesselasari@gmail.com | Website: https://selasari.desa.id', ket: 'Kontak Resmi Desa' },
           KABUPATEN: { value: 'PANGANDARAN', ket: 'Nama Kabupaten pada kop surat' },
           KECAMATAN: { value: 'PARIGI', ket: 'Nama Kecamatan pada kop surat' },
