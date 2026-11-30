@@ -1,0 +1,1011 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — fe.06B_BukuAdministrasi.html                                  -->
+<!-- Modul: Buku-Buku Administrasi Desa (Permendagri 47/2016 + Cetak F4)       -->
+<!-- Sub-Tab: 1. Buku Agenda | 2. Buku Berita Acara | 3. Ekspedisi | 4. SPT    -->
+<!-- ========================================================================= -->
+<style>
+  #view-buku-administrasi table.buku-table tbody td,
+  #view-buku-administrasi table.buku-table tbody td div,
+  #view-buku-administrasi table.buku-table tbody td span {
+    font-family: Arial, sans-serif;
+    font-size: 10pt;
+    color: #000000;
+  }
+
+  #view-buku-administrasi .print-only-col {
+    display: none;
+  }
+  @media print {
+    #view-buku-administrasi .print-only-col {
+      display: table-cell !important;
+    }
+  }
+</style>
+
+<section id="view-buku-administrasi"
+         x-show="$store.app.activeView === 'buku-administrasi'"
+         x-data="bukuAdministrasiModule()"
+         class="view-panel space-y-5">
+
+  <!-- TOOLBAR NAVIGASI SUB-BUKU, EKSPOR CSV & FILTER CETAK -->
+  <div class="no-print sticky top-2 sm:top-4 z-20 max-w-[320mm] mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-lg space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <!-- 4 Sub-Tab Buku Administrasi -->
+      <div class="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+        <button type="button"
+                @click="switchSubTab('AGENDA')"
+                :class="subTab === 'AGENDA' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60'"
+                class="py-2 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all">
+          <span class="material-symbols-outlined text-base">menu_book</span>
+          1. Buku Agenda
+        </button>
+        <button type="button"
+                @click="switchSubTab('BERITA_ACARA')"
+                :class="subTab === 'BERITA_ACARA' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60'"
+                class="py-2 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all">
+          <span class="material-symbols-outlined text-base">assignment</span>
+          2. Buku Berita Acara
+        </button>
+        <button type="button"
+                @click="switchSubTab('EKSPEDISI')"
+                :class="subTab === 'EKSPEDISI' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60'"
+                class="py-2 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all">
+          <span class="material-symbols-outlined text-base">local_shipping</span>
+          3. Buku Ekspedisi
+        </button>
+        <button type="button"
+                @click="switchSubTab('REKAP_TUGAS')"
+                :class="subTab === 'REKAP_TUGAS' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60'"
+                class="py-2 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all">
+          <span class="material-symbols-outlined text-base">table_chart</span>
+          4. Rekap Pelaksana Tugas
+        </button>
+      </div>
+
+      <!-- Tombol Ekspor CSV & Cetak F4 -->
+      <div class="flex items-center gap-2">
+        <button type="button"
+                @click="$store.app.refreshAllData(false)"
+                title="Segarkan Data Buku"
+                class="p-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center transition">
+          <span class="material-symbols-outlined text-[17px]">refresh</span>
+        </button>
+        <button type="button"
+                @click="exportCsv()"
+                class="px-3.5 py-2 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 text-xs font-bold flex items-center gap-1.5 transition">
+          <span class="material-symbols-outlined text-[17px]">download</span>
+          <span>Ekspor CSV</span>
+        </button>
+        <button type="button"
+                @click="printActiveBuku()"
+                class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer">
+          <span class="material-symbols-outlined text-[17px]">print</span>
+          <span x-text="printButtonLabel"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Baris Filter Jenis, Periode & Pencarian -->
+    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+      <div class="relative flex-1 min-w-[200px] max-w-sm">
+        <span class="material-symbols-outlined text-slate-400 text-[16px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+        <input type="text"
+               x-model="searchQuery"
+               placeholder="Cari nomor surat, perihal, pengirim/tujuan, atau pelaksana..."
+               class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs">
+      </div>
+
+      <select x-show="subTab === 'AGENDA'" x-model="filterTipeAgenda" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold">
+        <option value="ALL">Semua Jenis (Masuk &amp; Keluar)</option>
+        <option value="MASUK">Hanya Surat Masuk</option>
+        <option value="KELUAR">Hanya Surat Keluar</option>
+      </select>
+
+      <select x-model="monthFilter" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold">
+        <option value="ALL">Semua Bulan</option>
+        <option value="01">Januari</option>
+        <option value="02">Februari</option>
+        <option value="03">Maret</option>
+        <option value="04">April</option>
+        <option value="05">Mei</option>
+        <option value="06">Juni</option>
+        <option value="07">Juli</option>
+        <option value="08">Agustus</option>
+        <option value="09">September</option>
+        <option value="10">Oktober</option>
+        <option value="11">November</option>
+        <option value="12">Desember</option>
+      </select>
+
+      <select x-show="subTab === 'EKSPEDISI'" x-model="statusEkspedisiFilter" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold">
+        <option value="ALL">Semua Status Ekspedisi</option>
+        <option value="TERKIRIM">✓ Terverifikasi Terkirim</option>
+        <option value="MENUNGGU">⏳ Menunggu Verifikasi</option>
+        <option value="DITOLAK">✗ Bukti Ditolak</option>
+        <option value="BELUM">Belum Ada Tanda Terima</option>
+      </select>
+
+      <button type="button"
+              @click="resetFilters()"
+              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold">
+        Reset
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- SUB-MENU 1: BUKU AGENDA (F4 LANDSCAPE 330.2mm x 215.9mm)                -->
+  <!-- ======================================================================= -->
+  <div id="subview-buku-agenda" x-show="subTab === 'AGENDA'" class="buku-admin-subview pt-2 space-y-6">
+    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+      <div class="print-f4-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[297mm] max-w-[320mm] mx-auto space-y-3"
+           style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.8cm 1.2cm; box-sizing: border-box; color: #000;">
+        <div class="kop-surat-placeholder"></div>
+
+        <div style="text-align: center; font-family: Arial, sans-serif; padding-top: 4px; padding-bottom: 4px;">
+          <div style="font-size: 12pt; font-weight: bold; text-decoration: underline; text-transform: uppercase; color: #000;">
+            BUKU AGENDA
+          </div>
+          <div style="font-size: 11pt; font-weight: bold; text-transform: uppercase; color: #000; margin-top: 2px;">
+            <span x-text="monthHeaderLabel"></span> TAHUN <span x-text="currentYear"></span>
+          </div>
+        </div>
+
+        <div class="pt-1">
+          <table class="buku-table w-full text-center border-collapse border border-black"
+                 style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; table-layout: fixed;">
+            <colgroup>
+              <col style="width: 5%;">
+              <col style="width: 9%;">
+              <col style="width: 10%;">
+              <col style="width: 15%;">
+              <col style="width: 9%;">
+              <col style="width: 14%;">
+              <col style="width: 22%;">
+              <col style="width: 16%;">
+            </colgroup>
+            <thead>
+              <tr style="background-color: #fff; font-weight: bold; color: #000; font-size: 8.5pt;">
+                <th class="border border-black p-1.5 align-middle">NO. URUT</th>
+                <th class="border border-black p-1.5 align-middle">JENIS DOKUMEN</th>
+                <th class="border border-black p-1.5 align-middle">TGL. KIRIM/TERIMA</th>
+                <th class="border border-black p-1.5 align-middle">NOMOR REGISTER</th>
+                <th class="border border-black p-1.5 align-middle">TGL. DOKUMEN</th>
+                <th class="border border-black p-1.5 align-middle">KEPADA/DARI</th>
+                <th class="border border-black p-1.5 align-middle">RINGKASAN/PERIHAL</th>
+                <th class="border border-black p-1.5 align-middle">KETERANGAN</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-if="filteredAgendaList.length === 0">
+                <tr>
+                  <td colspan="8" class="border border-black p-8 text-center text-black">Tidak ada data surat yang sesuai dengan filter.</td>
+                </tr>
+              </template>
+              <template x-for="(item, idx) in filteredAgendaList" :key="getDocType(item) + '-' + item.id">
+                <tr @click="$store.app.openDocumentHub(getDocType(item), item.id)"
+                    class="hover:bg-blue-50/50 transition-colors cursor-pointer">
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="idx + 1"></td>
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="formatJenisLabel(item)"></td>
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(item.tgl_utama)"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words">
+                    <div x-text="item.no_surat || '-'"></div>
+                    <div x-show="extractKodeKlasifikasi(item)"
+                         x-text="'Klasifikasi: ' + extractKodeKlasifikasi(item)"
+                         style="font-size: 8pt;"></div>
+                  </td>
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(item.tgl_surat || item.tgl_utama)"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="item.pihak || '-'"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="item.ringkasan || '-'"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="formatKeteranganAgenda(item)"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Blok Tanda Tangan 3 Pejabat -->
+        <div style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
+          <table class="agenda-signatures"
+                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt; color: #000;">
+            <tr>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Mengetahui,</p>
+                  <p style="font-weight: normal;">Kepala Desa Selasari</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></span>
+                  </p>
+                </div>
+              </td>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Diverifikasi,</p>
+                  <p style="font-weight: normal;">Sekretaris Desa</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK'"></span>
+                  </p>
+                </div>
+              </td>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Pengelola Dokumen,</p>
+                  <p style="font-weight: normal;">Kaur Tata Usaha dan Umum</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KAUR_TU || $store.app.config.NAMA_KAUR_TUU || 'ATIP RUSMAYADI'"></span>
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="print-footer-bottom" style="display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+          <span>Dokumen ini dicetak dari DIGARSARI</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- SUB-MENU 2: BUKU BERITA ACARA (F4 PORTRAIT 215.9mm x 330.2mm)           -->
+  <!-- ======================================================================= -->
+  <div id="subview-buku-berita-acara" x-show="subTab === 'BERITA_ACARA'" class="buku-admin-subview pt-2 space-y-6">
+    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+      <div class="print-f4-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] mx-auto space-y-3"
+           style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.8cm 1.2cm; box-sizing: border-box; color: #000;">
+        <div class="kop-surat-placeholder"></div>
+
+        <div style="text-align: center; font-family: Arial, sans-serif; padding-top: 4px; padding-bottom: 4px;">
+          <div style="font-size: 12pt; font-weight: bold; text-decoration: underline; text-transform: uppercase; color: #000;">
+            BUKU BERITA ACARA
+          </div>
+          <div style="font-size: 11pt; font-weight: bold; text-transform: uppercase; color: #000; margin-top: 2px;">
+            <span x-text="monthHeaderLabel"></span> TAHUN <span x-text="currentYear"></span>
+          </div>
+        </div>
+
+        <div class="pt-1">
+          <table class="buku-table w-full text-center border-collapse border border-black"
+                 style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; table-layout: fixed;">
+            <colgroup>
+              <col style="width: 8%;">
+              <col style="width: 14%;">
+              <col style="width: 24%;">
+              <col style="width: 34%;">
+              <col style="width: 20%;">
+            </colgroup>
+            <thead>
+              <tr style="background-color: #fff; font-weight: bold; color: #000; font-size: 8.5pt;">
+                <th class="border border-black p-1.5 align-middle">NO. URUT</th>
+                <th class="border border-black p-1.5 align-middle">TANGGAL</th>
+                <th class="border border-black p-1.5 align-middle">NOMOR REGISTER</th>
+                <th class="border border-black p-1.5 align-middle">RINGKASAN / ISI</th>
+                <th class="border border-black p-1.5 align-middle">KETERANGAN</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-if="filteredBeritaAcaraList.length === 0">
+                <tr>
+                  <td colspan="5" class="border border-black p-8 text-center text-black">Belum ada data Berita Acara pada filter terpilih.</td>
+                </tr>
+              </template>
+              <template x-for="(ba, idx) in filteredBeritaAcaraList" :key="ba.id">
+                <tr @click="$store.app.openDocumentHub('BERITA_ACARA', ba.id)"
+                    class="hover:bg-purple-50/50 transition-colors cursor-pointer">
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="idx + 1"></td>
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(ba.tgl_surat || ba.tgl_utama)"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words">
+                    <div x-text="ba.no_surat || '-'"></div>
+                    <div x-show="extractKodeKlasifikasi(ba)"
+                         x-text="'Klasifikasi: ' + extractKodeKlasifikasi(ba)"
+                         style="font-size: 8pt;"></div>
+                  </td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="ba.ringkasan || '-'"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="ba.ket || '-'"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
+          <table class="agenda-signatures"
+                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt; color: #000;">
+            <tr>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Mengetahui,</p>
+                  <p style="font-weight: normal;">Kepala Desa Selasari</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></span>
+                  </p>
+                </div>
+              </td>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Diverifikasi,</p>
+                  <p style="font-weight: normal;">Sekretaris Desa</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK'"></span>
+                  </p>
+                </div>
+              </td>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Pengelola Dokumen,</p>
+                  <p style="font-weight: normal;">Kaur Tata Usaha dan Umum</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KAUR_TU || $store.app.config.NAMA_KAUR_TUU || 'ATIP RUSMAYADI'"></span>
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="print-footer-bottom" style="display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+          <span>Dokumen ini dicetak dari DIGARSARI</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- SUB-MENU 3: BUKU EKSPEDISI (F4 LANDSCAPE 330.2mm x 215.9mm)             -->
+  <!-- ======================================================================= -->
+  <div id="subview-buku-ekspedisi" x-show="subTab === 'EKSPEDISI'" class="buku-admin-subview pt-2 space-y-6">
+    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+      <div class="print-f4-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[297mm] max-w-[320mm] mx-auto space-y-3"
+           style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.8cm 1.2cm; box-sizing: border-box; color: #000;">
+        <div class="kop-surat-placeholder"></div>
+
+        <div style="text-align: center; font-family: Arial, sans-serif; padding-top: 4px; padding-bottom: 4px;">
+          <div style="font-size: 12pt; font-weight: bold; text-decoration: underline; text-transform: uppercase; color: #000;">
+            BUKU EKSPEDISI
+          </div>
+          <div style="font-size: 11pt; font-weight: bold; text-transform: uppercase; color: #000; margin-top: 2px;">
+            <span x-text="monthHeaderLabel"></span> TAHUN <span x-text="currentYear"></span>
+          </div>
+        </div>
+
+        <div class="pt-1">
+          <table class="buku-table w-full text-center border-collapse border border-black"
+                 style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; table-layout: fixed;">
+            <colgroup>
+              <col style="width: 5%;">
+              <col style="width: 11%;">
+              <col style="width: 22%;">
+              <col style="width: 24%;">
+              <col style="width: 20%;">
+              <col style="width: 18%;">
+            </colgroup>
+            <thead>
+              <tr style="background-color: #fff; font-weight: bold; color: #000; font-size: 8.5pt;">
+                <th class="border border-black p-1.5 align-middle">NO.</th>
+                <th class="border border-black p-1.5 align-middle">TGL PENGIRIMAN</th>
+                <th class="border border-black p-1.5 align-middle">NOMOR &amp; TGL SURAT</th>
+                <th class="border border-black p-1.5 align-middle">ISI SINGKAT SURAT</th>
+                <th class="border border-black p-1.5 align-middle">DITUJUKAN KEPADA</th>
+                <th class="border border-black p-1.5 align-middle">STATUS &amp; PENERIMA</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-if="filteredEkspedisiList.length === 0">
+                <tr>
+                  <td colspan="6" class="border border-black p-8 text-center text-black">Belum ada data ekspedisi surat keluar.</td>
+                </tr>
+              </template>
+              <template x-for="(sk, idx) in filteredEkspedisiList" :key="sk.id">
+                <tr @click="$store.app.openDocumentHub('KELUAR', sk.id)"
+                    class="hover:bg-blue-50/50 transition-colors cursor-pointer">
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="idx + 1"></td>
+                  <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(sk.tgl_utama)"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words">
+                    <div x-text="sk.no_surat || '-'"></div>
+                    <div x-show="extractKodeKlasifikasi(sk)"
+                         x-text="'Klasifikasi: ' + extractKodeKlasifikasi(sk)"
+                         style="font-size: 8pt;"></div>
+                    <div x-text="'Tgl: ' + formatShort(sk.tgl_surat || sk.tgl_utama)"></div>
+                  </td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="sk.ringkasan || '-'"></td>
+                  <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="sk.pihak || '-'"></td>
+                  <td class="border border-black p-1.5 text-left align-middle">
+                    <div class="no-print mb-1">
+                      <template x-if="getEkspedisiState(sk) === 'TERKIRIM'">
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-100">TERVERIFIKASI TERKIRIM</span>
+                      </template>
+                      <template x-if="getEkspedisiState(sk) === 'MENUNGGU_VERIFIKASI'">
+                        <span class="px-1.5 py-0.5 rounded bg-amber-100">MENUNGGU VERIFIKASI</span>
+                      </template>
+                      <template x-if="getEkspedisiState(sk) === 'DITOLAK'">
+                        <span class="px-1.5 py-0.5 rounded bg-rose-100">BUKTI DITOLAK</span>
+                      </template>
+                      <template x-if="getEkspedisiState(sk) === 'BELUM_ADA'">
+                        <span>Belum ada tanda terima</span>
+                      </template>
+                    </div>
+                    <div x-text="(sk.metadata && sk.metadata.bukti_penerima) ? ('Penerima: ' + sk.metadata.bukti_penerima) : (sk.ket || '-')"></div>
+                    <div class="no-print mt-1 flex flex-wrap items-center gap-1" @click.stop>
+                      <button type="button"
+                              x-show="typeof window.openBuktiTerimaModal === 'function'"
+                              @click="window.openBuktiTerimaModal(sk)"
+                              class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-bold transition">
+                        Kelola Bukti
+                      </button>
+                      <button type="button"
+                              x-show="typeof window.openPengantarModal === 'function'"
+                              @click="window.openPengantarModal(sk)"
+                              class="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-bold hover:bg-slate-200 flex items-center gap-0.5">
+                        Pengantar
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
+          <table class="agenda-signatures"
+                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt; color: #000;">
+            <tr>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Mengetahui,</p>
+                  <p style="font-weight: normal;">Kepala Desa Selasari</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></span>
+                  </p>
+                </div>
+              </td>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Diverifikasi,</p>
+                  <p style="font-weight: normal;">Sekretaris Desa</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK'"></span>
+                  </p>
+                </div>
+              </td>
+              <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
+                <div style="line-height: 1.3;">
+                  <p>Pengelola Dokumen,</p>
+                  <p style="font-weight: normal;">Kaur Tata Usaha dan Umum</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KAUR_TU || $store.app.config.NAMA_KAUR_TUU || 'ATIP RUSMAYADI'"></span>
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="print-footer-bottom" style="display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+          <span>Dokumen ini dicetak dari DIGARSARI</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- SUB-MENU 4: BUKU PELAKSANA PERJALANAN DINAS (F4 PORTRAIT 215.9x330.2mm) -->
+  <!-- ======================================================================= -->
+  <div id="subview-buku-rekap-tugas" x-show="subTab === 'REKAP_TUGAS'" class="buku-admin-subview pt-2 space-y-6">
+    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+      <div class="print-f4-page rekap-tugas-sheet bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] mx-auto space-y-4"
+           style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.4in 0.5in; box-sizing: border-box; color: #000;">
+        <div class="kop-surat-placeholder"></div>
+
+        <div style="text-align: center; padding-top: 2px; padding-bottom: 4px;">
+          <div style="font-size: 11.5pt; font-weight: bold; text-decoration: underline; text-transform: uppercase;">
+            BUKU REGISTER SURAT PERINTAH TUGAS (SPT) &amp; PELAKSANA PERJALANAN DINAS
+          </div>
+          <div style="font-size: 10.5pt; font-weight: bold; text-transform: uppercase; margin-top: 2px;">
+            PEMERINTAH DESA <span x-text="$store.app.config.DESA || 'SELASARI'"></span> •
+            <span x-text="monthHeaderLabel"></span> TAHUN <span x-text="currentYear"></span>
+          </div>
+        </div>
+
+        <table class="buku-table w-full border-collapse border border-black"
+               style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; table-layout: fixed;">
+          <thead>
+            <tr style="background-color: #fff; font-weight: bold; text-align: center; font-size: 8.5pt;">
+              <th class="border border-black p-1.5 align-middle" style="width: 7%;">NO. URUT</th>
+              <th class="border border-black p-1.5 align-middle" style="width: 20%;">NOMOR DAN TANGGAL REGISTER</th>
+              <th class="border border-black p-1.5 align-middle" style="width: 22%;">MAKSUD / KEGIATAN</th>
+              <th class="border border-black p-1.5 align-middle" style="width: 22%;">RINCIAN</th>
+              <th class="border border-black p-1.5 align-middle" style="width: 17%;">PELAKSANA TUGAS</th>
+              <th class="border border-black p-1.5 align-middle print-only-col" style="width: 12%;">TANDA TANGAN</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-if="filteredRekapTugasRows.length === 0">
+              <tr>
+                <td colspan="6" class="border border-black p-8 text-center text-black">Belum ada data Surat Perintah Tugas (SPT) untuk periode ini.</td>
+              </tr>
+            </template>
+            <template x-for="row in filteredRekapTugasRows" :key="row.key">
+              <tr @click="$store.app.openDocumentHub('TUGAS', row.tugasId)"
+                  class="hover:bg-indigo-50/40 transition-colors cursor-pointer">
+                <template x-if="row.isFirst">
+                  <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-center align-top" x-text="row.noUrutSpt"></td>
+                </template>
+                <template x-if="row.isFirst">
+                  <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-left align-top whitespace-normal break-words">
+                    <div x-text="row.nomorSpt"></div>
+                    <div x-show="row.kodeKlasifikasi"
+                         x-text="'Klasifikasi: ' + row.kodeKlasifikasi"
+                         style="font-size: 8pt;"></div>
+                    <div x-text="'Tgl: ' + row.tglRegister"></div>
+                  </td>
+                </template>
+                <template x-if="row.isFirst">
+                  <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-left align-top whitespace-normal break-words" x-text="row.maksud"></td>
+                </template>
+                <template x-if="row.isFirst">
+                  <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-left align-top whitespace-normal break-words" x-text="row.rincian"></td>
+                </template>
+                <td class="border border-black p-1.5 text-left align-middle">
+                  <div>
+                    <div x-text="row.nama"></div>
+                    <div x-show="row.jabatan" x-text="row.jabatan"></div>
+                  </div>
+                </td>
+                <td class="border border-black p-1.5 align-middle print-only-col"
+                    :style="'height: 34px; ' + (row.rowNo % 2 === 1 ? 'text-align: left; padding-left: 6px;' : 'text-align: center;')">
+                  <span x-text="row.rowNo + '.'"></span>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+
+        <div style="margin-top: 16px; page-break-inside: avoid; break-inside: avoid;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 10pt; table-layout: fixed;">
+            <tr>
+              <td style="width: 52%; vertical-align: top; text-align: center; padding: 0 10px;">
+                <div style="line-height: 1.3;">
+                  <div style="height: 1.3em;"></div>
+                  <p>Mengetahui,</p>
+                  <p>Kepala Desa Selasari</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></span>
+                  </p>
+                </div>
+              </td>
+              <td style="width: 48%; vertical-align: top; text-align: center; padding: 0 10px;">
+                <div style="line-height: 1.3;">
+                  <p>
+                    Selasari,
+                    <input type="text"
+                           x-model="ttdTanggalStr"
+                           placeholder="Tanggal"
+                           style="border: none; background: transparent; width: 140px; text-align: left; font-size: 10pt; font-family: Arial, sans-serif;">
+                  </p>
+                  <p>Pelaksana Kegiatan,</p>
+                  <div style="height: 1.5cm;"></div>
+                  <p style="font-weight: bold;">
+                    <span style="text-decoration: underline;" x-text="$store.app.config.NAMA_KAUR_TU || $store.app.config.NAMA_KAUR_TUU || 'ATIP RUSMAYADI'"></span>
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="print-footer-bottom" style="margin-top: 10px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+          <span>Dokumen ini dicetak dari DIGARSARI</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+/**
+ * ============================================================================
+ * DIGARSARI — bukuAdministrasiModule (Alpine.js Controller)
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  var BULAN_LABELS = {
+    'ALL': '',
+    '01': 'BULAN JANUARI',
+    '02': 'BULAN FEBRUARI',
+    '03': 'BULAN MARET',
+    '04': 'BULAN APRIL',
+    '05': 'BULAN MEI',
+    '06': 'BULAN JUNI',
+    '07': 'BULAN JULI',
+    '08': 'BULAN AGUSTUS',
+    '09': 'BULAN SEPTEMBER',
+    '10': 'BULAN OKTOBER',
+    '11': 'BULAN NOVEMBER',
+    '12': 'BULAN DESEMBER'
+  };
+
+  var PRINT_MODE_MAP = {
+    'AGENDA': 'print-mode-agenda',
+    'BERITA_ACARA': 'print-mode-berita-acara',
+    'EKSPEDISI': 'print-mode-buku-ekspedisi',
+    'REKAP_TUGAS': 'print-mode-rekap-tugas'
+  };
+
+  var KLASIFIKASI_REGEX = /(?:^|\/)(TU\.\d+(?:\.\d+)?|AR\.\d+(?:\.\d+)*|MD\.\d+(?:\.\d+)*|RT\.\d+(?:\.\d+)?|KP\.\d+(?:\.\d+)?|KU\.\d+(?:\.\d+)?|HM\.\d+(?:\.\d+)?|100\.\d+|400\.\d+|TND\.\d+|PDTT\.\d+)(?:\/|$)/i;
+
+  window.bukuAdministrasiModule = function () {
+    return {
+      subTab: 'AGENDA',
+      monthFilter: 'ALL',
+      filterTipeAgenda: 'ALL',
+      searchQuery: '',
+      statusEkspedisiFilter: 'ALL',
+      ttdTanggalStr: '',
+
+      init: function () {
+        var self = this;
+        this.ttdTanggalStr = (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.formatDateIndoLong === 'function')
+          ? window.DIGARSARI_UTILS.formatDateIndoLong(new Date())
+          : '';
+
+        this.$watch('$store.app.activeView', function (view) {
+          if (view === 'buku-administrasi' && typeof window.renderAllKopSurat === 'function') {
+            self.$nextTick(function () { window.renderAllKopSurat(); });
+          }
+        });
+
+        if (this.$store.app && this.$store.app.activeView === 'buku-administrasi' && typeof window.renderAllKopSurat === 'function') {
+          this.$nextTick(function () { window.renderAllKopSurat(); });
+        }
+      },
+
+      get currentYear() {
+        var store = this.$store.app;
+        return String((store && (store.selectedYear || store.activeYear)) || new Date().getFullYear());
+      },
+
+      get monthHeaderLabel() {
+        return BULAN_LABELS[this.monthFilter] || '';
+      },
+
+      get printButtonLabel() {
+        if (this.subTab === 'AGENDA') return 'Cetak Agenda (F4 Landscape)';
+        if (this.subTab === 'EKSPEDISI') return 'Cetak Ekspedisi (F4 Landscape)';
+        if (this.subTab === 'BERITA_ACARA') return 'Cetak Berita Acara (F4 Portrait)';
+        return 'Cetak Rekap Tugas (F4 Portrait)';
+      },
+
+      switchSubTab: function (tabName) {
+        this.subTab = tabName;
+        if (typeof window.renderAllKopSurat === 'function') {
+          this.$nextTick(function () { window.renderAllKopSurat(); });
+        }
+      },
+
+      resetFilters: function () {
+        this.monthFilter = 'ALL';
+        this.filterTipeAgenda = 'ALL';
+        this.searchQuery = '';
+        this.statusEkspedisiFilter = 'ALL';
+      },
+
+      formatShort: function (val) {
+        if (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.formatDateShort === 'function') {
+          return window.DIGARSARI_UTILS.formatDateShort(val);
+        }
+        return val ? String(val) : '-';
+      },
+
+      extractMonth: function (dateVal) {
+        if (typeof window.getItemMonthString === 'function') return window.getItemMonthString(dateVal);
+        if (!dateVal) return '';
+        var str = String(dateVal).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(5, 7);
+        if (/^\d{2}-\d{2}-\d{4}/.test(str)) return str.slice(3, 5);
+        return '';
+      },
+
+      extractYear: function (item) {
+        if (item && item.tahun) return String(item.tahun);
+        var d = String((item && (item.tgl_utama || item.tgl_berangkat || item.tgl_spt)) || '');
+        if (typeof window.getItemYearString === 'function') {
+          var parsedYr = window.getItemYearString(d);
+          if (parsedYr) return parsedYr;
+        }
+        var mIso = d.match(/^(\d{4})-/);
+        if (mIso) return mIso[1];
+        var mIndo = d.match(/-(\d{4})$/);
+        if (mIndo) return mIndo[1];
+        return this.currentYear;
+      },
+
+      getDocType: function (item) {
+        return String((item && (item.type || item.tipe)) || '').toUpperCase();
+      },
+
+      getEkspedisiState: function (sk) {
+        var meta = (sk && sk.metadata) || {};
+        if (typeof window.getBuktiStatusState === 'function') {
+          return window.getBuktiStatusState(meta);
+        }
+        return meta.bukti_status ? String(meta.bukti_status).toUpperCase() : 'BELUM_ADA';
+      },
+
+      extractKodeKlasifikasi: function (item) {
+        if (!item) return '';
+        var direct = String(item.kode_klasifikasi || '').trim();
+        if (direct) return direct.toUpperCase();
+        var meta = (item.metadata && typeof item.metadata === 'object') ? item.metadata : {};
+        if (meta.kode_klasifikasi) return String(meta.kode_klasifikasi).trim().toUpperCase();
+        var srcNo = String(item.no_surat || item.nomor_spt || '').trim();
+        var m = srcNo.match(KLASIFIKASI_REGEX);
+        return m ? m[1].toUpperCase() : '';
+      },
+
+      get filteredAgendaList() {
+        var self = this;
+        var yr = this.currentYear;
+        var q = this.searchQuery.toLowerCase().trim();
+        var tipeFilter = this.filterTipeAgenda;
+
+        return (this.$store.app.agendaList || []).filter(function (item) {
+          var t = self.getDocType(item);
+          if (t === 'BERITA_ACARA' || t === 'BA') return false;
+          if (tipeFilter !== 'ALL' && t !== tipeFilter) return false;
+          if (self.extractYear(item) !== yr) return false;
+          if (self.monthFilter !== 'ALL' && self.extractMonth(item.tgl_utama) !== self.monthFilter) return false;
+          if (q) {
+            var hay = [item.no_urut, t, item.no_surat, item.pihak, item.ringkasan, self.formatKeteranganAgenda(item)].join(' ').toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+      },
+
+      get filteredBeritaAcaraList() {
+        var self = this;
+        var yr = this.currentYear;
+        var q = this.searchQuery.toLowerCase().trim();
+        var sourceList = Array.isArray(this.$store.app.beritaAcaraList)
+          ? this.$store.app.beritaAcaraList
+          : (this.$store.app.agendaList || []).filter(function (d) {
+              var t = self.getDocType(d);
+              return t === 'BERITA_ACARA' || t === 'BA';
+            });
+
+        return sourceList.filter(function (item) {
+          if (self.extractYear(item) !== yr) return false;
+          if (self.monthFilter !== 'ALL' && self.extractMonth(item.tgl_utama) !== self.monthFilter) return false;
+          if (q) {
+            var hay = [item.no_urut, item.no_surat, item.kategori, item.ringkasan, item.ket].join(' ').toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+      },
+
+      get filteredEkspedisiList() {
+        var self = this;
+        var yr = this.currentYear;
+        var q = this.searchQuery.toLowerCase().trim();
+        var sourceList = Array.isArray(this.$store.app.suratKeluarList)
+          ? this.$store.app.suratKeluarList
+          : (this.$store.app.agendaList || []).filter(function (d) { return self.getDocType(d) === 'KELUAR'; });
+
+        return sourceList.filter(function (item) {
+          if (self.extractYear(item) !== yr) return false;
+          if (self.monthFilter !== 'ALL' && self.extractMonth(item.tgl_utama) !== self.monthFilter) return false;
+          var meta = item.metadata || {};
+          var bState = self.getEkspedisiState(item);
+          if (self.statusEkspedisiFilter !== 'ALL') {
+            if (self.statusEkspedisiFilter === 'TERKIRIM' && bState !== 'TERKIRIM') return false;
+            if (self.statusEkspedisiFilter === 'MENUNGGU' && bState !== 'MENUNGGU_VERIFIKASI') return false;
+            if (self.statusEkspedisiFilter === 'DITOLAK' && bState !== 'DITOLAK') return false;
+            if (self.statusEkspedisiFilter === 'BELUM' && bState !== 'BELUM_ADA') return false;
+          }
+          if (q) {
+            var hay = [item.no_urut, item.no_surat, item.pihak, item.ringkasan, meta.bukti_penerima].join(' ').toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+      },
+
+      get filteredRekapTugasRows() {
+        var self = this;
+        var yr = this.currentYear;
+        var q = this.searchQuery.toLowerCase().trim();
+        var list = (this.$store.app.tugasList || []).filter(function (t) {
+          if (self.extractYear(t) !== yr) return false;
+          var tglRef = t.tgl_berangkat || t.tgl_spt || '';
+          if (self.monthFilter !== 'ALL' && self.extractMonth(tglRef) !== self.monthFilter) return false;
+          if (q) {
+            var hay = [t.no_urut, t.nomor_spt, t.maksud_tugas, t.tempat_tujuan, t.pelaksana_utama].join(' ').toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+
+        var rows = [];
+        var sptSeq = 1;
+        var counter = 1;
+        list.forEach(function (item) {
+          var seqSpt = sptSeq++;
+          var t1 = self.formatShort(item.tgl_berangkat);
+          var t2 = self.formatShort(item.tgl_kembali);
+          var isMultiDay = Boolean(t2 && t2 !== '-' && t1 !== t2);
+          var tglRange = isMultiDay ? (t1 + ' s.d. ' + t2) : t1;
+          var tglRegister = self.formatShort(item.tgl_spt || item.tgl_berangkat);
+          var kodeKlas = self.extractKodeKlasifikasi(item);
+
+          var rincianParts = [];
+          if (tglRange && tglRange !== '-') rincianParts.push('Tanggal: ' + tglRange);
+          if (item.tempat_tujuan) rincianParts.push('Tempat: ' + item.tempat_tujuan);
+          if (item.alat_angkutan) rincianParts.push('Angkutan: ' + item.alat_angkutan);
+          var rincianStr = rincianParts.join(' | ') || '-';
+
+          var personil = [];
+          if (item.pelaksana_utama) personil.push({ nama: item.pelaksana_utama, jabatan: item.pelaksana_jabatan || '' });
+          if (Array.isArray(item.pengikut)) {
+            item.pengikut.forEach(function (pg) {
+              if (pg && pg.nama) personil.push({ nama: pg.nama, jabatan: pg.jabatan || '' });
+            });
+          }
+          if (personil.length === 0) personil.push({ nama: '-', jabatan: '' });
+
+          personil.forEach(function (p, idx) {
+            rows.push({
+              key: item.id + '_' + idx,
+              tugasId: item.id,
+              isFirst: idx === 0,
+              rowSpan: personil.length,
+              noUrutSpt: seqSpt,
+              rowNo: counter++,
+              nomorSpt: item.nomor_spt || '-',
+              kodeKlasifikasi: kodeKlas,
+              tglRegister: tglRegister,
+              tglRange: tglRange,
+              maksud: item.maksud_tugas || '-',
+              rincian: rincianStr,
+              nama: p.nama,
+              jabatan: p.jabatan
+            });
+          });
+        });
+        return rows;
+      },
+
+      formatKeteranganAgenda: function (item) {
+        if (!item) return '-';
+        var rawKet = String(item.ket || '').trim();
+        var ket = (rawKet && rawKet !== '-') ? rawKet : '';
+
+        var docId = String(item.id || '').trim();
+        var docNo = String(item.no_surat || '').trim();
+        var parseMeta = (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.parseMetadata === 'function')
+          ? window.DIGARSARI_UTILS.parseMetadata
+          : function (m) { return (m && typeof m === 'object') ? m : {}; };
+
+        // 1. Prioritas Tertinggi: Tugas (SPT) terkait dokumen
+        var relatedTugas = (this.$store.app.tugasList || []).filter(function (t) {
+          if (!t) return false;
+          var tMeta = parseMeta(t.metadata || t.metadata_json || {});
+          var refId = String(t.id_surat_masuk || t.id_referensi || tMeta.id_surat_masuk || tMeta.id_referensi || '').trim();
+          if (docId && refId && refId === docId) return true;
+          var refNo = String(t.nomor_referensi || tMeta.nomor_referensi || '').trim();
+          if (docNo && docNo !== '-' && refNo && refNo === docNo) return true;
+          return false;
+        });
+
+        var tugasText = '';
+        if (relatedTugas.length > 0) {
+          var pelaksanaSet = [];
+          var sptNos = [];
+          relatedTugas.forEach(function (t) {
+            if (t.nomor_spt && sptNos.indexOf(t.nomor_spt) === -1) sptNos.push(t.nomor_spt);
+            if (t.pelaksana_utama && pelaksanaSet.indexOf(t.pelaksana_utama) === -1) {
+              pelaksanaSet.push(t.pelaksana_utama);
+            }
+            if (Array.isArray(t.pengikut)) {
+              t.pengikut.forEach(function (pg) {
+                var nm = pg && (typeof pg === 'string' ? pg : pg.nama);
+                if (nm && pelaksanaSet.indexOf(nm) === -1) pelaksanaSet.push(nm);
+              });
+            } else if (typeof t.pengikut === 'string' && t.pengikut.trim() && t.pengikut.trim() !== '-') {
+              t.pengikut.split(/[,;\n]+/).forEach(function (nm) {
+                var cleanNm = nm.trim();
+                if (cleanNm && pelaksanaSet.indexOf(cleanNm) === -1) pelaksanaSet.push(cleanNm);
+              });
+            }
+          });
+          if (pelaksanaSet.length > 0) {
+            tugasText = 'Tugas: ' + pelaksanaSet.join(', ');
+          } else if (sptNos.length > 0) {
+            tugasText = 'Tugas: ' + sptNos.join(', ');
+          }
+        }
+
+        // 2. Prioritas Kedua: Disposisi
+        var disposisiText = '';
+        if (!tugasText) {
+          var meta = parseMeta(item.metadata || item.metadata_json || {});
+          var dispObj = parseMeta(meta.disposisi);
+          var kepadaList = [];
+          if (Array.isArray(dispObj.kepada)) {
+            kepadaList = dispObj.kepada.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+          } else if (dispObj.kepada) {
+            kepadaList = [String(dispObj.kepada).trim()];
+          }
+          var extraKepada = String(meta.diteruskan_ke || meta.disposisi_kepada || meta.kepada_disposisi || '').trim();
+          if (extraKepada && kepadaList.indexOf(extraKepada) === -1) {
+            kepadaList.push(extraKepada);
+          }
+
+          if (kepadaList.length > 0) {
+            disposisiText = 'Disposisi: ' + kepadaList.join(', ');
+          } else if (typeof meta.disposisi === 'string' && meta.disposisi.trim() && meta.disposisi.trim().charAt(0) !== '{') {
+            disposisiText = 'Disposisi: ' + meta.disposisi.trim();
+          } else if (window.DIGARSARI_COMPAT && typeof window.DIGARSARI_COMPAT.extractActivityDetails === 'function') {
+            var details = window.DIGARSARI_COMPAT.extractActivityDetails(item);
+            if (details && details.disposisiSummary) {
+              disposisiText = details.disposisiSummary;
+            }
+          }
+        }
+
+        var priorityInfo = tugasText || disposisiText;
+        if (ket && priorityInfo) return ket + ' | ' + priorityInfo;
+        if (ket) return ket;
+        if (priorityInfo) return priorityInfo;
+        return '-';
+      },
+
+      exportCsv: function () {
+        if (typeof window.exportActiveBukuCsv === 'function') {
+          window.exportActiveBukuCsv(this.subTab);
+        } else if (this.$store.app && typeof this.$store.app.notify === 'function') {
+          this.$store.app.notify('Modul ekspor CSV belum termuat.', 'warning');
+        }
+      },
+
+      printActiveBuku: function () {
+        if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat();
+        var mode = PRINT_MODE_MAP[this.subTab] || 'print-mode-agenda';
+        if (typeof window.executeSafePrint === 'function') {
+          window.executeSafePrint(mode);
+        } else {
+          window.print();
+        }
+      },
+
+      formatJenisLabel: function (item) {
+        var t = this.getDocType(item);
+        if (t === 'MASUK') return 'Surat Masuk';
+        if (t === 'KELUAR') return 'Surat Keluar';
+        if (t === 'BERITA_ACARA' || t === 'BA') return 'Berita Acara';
+        return t || '-';
+      }
+    };
+  };
+
+  document.addEventListener('alpine:init', function () {
+    if (window.Alpine && typeof window.Alpine.data === 'function') {
+      window.Alpine.data('bukuAdministrasiModule', window.bukuAdministrasiModule);
+    }
+  });
+})();
+</script>

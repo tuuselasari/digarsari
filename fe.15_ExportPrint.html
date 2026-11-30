@@ -1,0 +1,187 @@
+<script>
+/**
+ * ============================================================================
+ * DIGARSARI — fe.15_ExportPrint.html (Layer 4: Export & Print Engine)
+ * Deskripsi:
+ * - Mengekspor data 4 Buku Administrasi Desa (Agenda, Berita Acara, Ekspedisi,
+ *   Rekap Pelaksana Tugas) langsung dari Alpine.store('app') ke berkas .csv
+ *   dengan BOM UTF-8 agar karakter dan kolom rapi saat dibuka di Excel.
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  function escapeCsvCell(val) {
+    var str = String(val === null || val === undefined ? '' : val);
+    // Mitigasi CSV Formula Injection untuk Excel / spreadsheet sejenis
+    if (/^[=+\-@\t\r]/.test(str)) str = "'" + str;
+    return '"' + str.replace(/"/g, '""') + '"';
+  }
+
+  function downloadCsvFile(filename, headers, rows) {
+    var now = new Date();
+    var stamp = now.getFullYear() +
+      ('0' + (now.getMonth() + 1)).slice(-2) +
+      ('0' + now.getDate()).slice(-2) + '_' +
+      ('0' + now.getHours()).slice(-2) +
+      ('0' + now.getMinutes()).slice(-2);
+
+    var finalName = String(filename || 'Export_DIGARSARI').replace(/\.csv$/i, '') + '_' + stamp + '.csv';
+    var lines = [];
+    lines.push(headers.map(escapeCsvCell).join(','));
+    rows.forEach(function (r) {
+      lines.push(r.map(escapeCsvCell).join(','));
+    });
+
+    // Tambahkan BOM UTF-8 (\uFEFF) agar Excel mengenali encoding dengan benar
+    var csvContent = '\uFEFF' + lines.join('\r\n');
+    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+
+    var link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', finalName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  function resolveRecordYear(record) {
+    var rawDate = record.tgl_utama || record.tgl_spt || record.tgl_surat || '';
+    if (typeof window.getItemYearString === 'function') {
+      var parsedYr = window.getItemYearString(rawDate);
+      if (parsedYr) return parsedYr;
+    }
+    var dateStr = String(rawDate).slice(0, 10);
+    if (/^\d{4}-/.test(dateStr)) return dateStr.substring(0, 4);
+    if (/^\d{2}-\d{2}-\d{4}$/.test(dateStr)) return dateStr.slice(6, 10);
+    return String(record.tahun || '');
+  }
+
+  function exportActiveBukuCsv(subTab) {
+    var store = (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+    if (!store) return;
+
+    var yr = store.selectedYear || new Date().getFullYear();
+    var tab = String(subTab || 'AGENDA').toUpperCase();
+    var inYear = function (record) {
+      if (String(yr) === 'ALL') return true;
+      var year = resolveRecordYear(record);
+      return !year || year === String(yr);
+    };
+
+    if (tab === 'AGENDA') {
+      var listAgenda = (store.agendaList || []).filter(function (d) { return d.type !== 'BERITA_ACARA' && inYear(d); });
+      if (listAgenda.length === 0) {
+        store.notify('Tidak ada data Buku Agenda untuk diekspor.', 'warning');
+        return;
+      }
+      var headersAgenda = ['No. Urut', 'Jenis Surat', 'Tanggal Terima/Kirim', 'Nomor Surat', 'Tanggal Surat', 'Pengirim / Tujuan', 'Isi Ringkas / Perihal', 'Keterangan', 'Tautan Berkas Drive'];
+      var rowsAgenda = listAgenda.map(function (d) {
+        return [
+          d.no_urut,
+          d.type === 'MASUK' ? 'Surat Masuk' : 'Surat Keluar',
+          d.tgl_utama,
+          d.no_surat,
+          d.tgl_surat,
+          (window.formatMultiTujuanDisplay ? window.formatMultiTujuanDisplay(d.pihak) : d.pihak),
+          d.ringkasan,
+          d.ket || '-',
+          d.file_url || '-'
+        ];
+      });
+      downloadCsvFile('Buku_Agenda_Desa_Selasari_' + yr + '.csv', headersAgenda, rowsAgenda);
+      store.notify('Berkas CSV Buku Agenda berhasil diunduh.', 'success');
+      return;
+    }
+
+    if (tab === 'BERITA_ACARA') {
+      var listBa = (store.beritaAcaraList || []).filter(inYear);
+      if (listBa.length === 0) {
+        store.notify('Tidak ada data Buku Berita Acara untuk diekspor.', 'warning');
+        return;
+      }
+      var headersBa = ['No. Urut', 'Tanggal Berita Acara', 'Nomor Berita Acara', 'Kategori', 'Pokok / Isi Berita Acara', 'Keterangan', 'Tautan Berkas Drive'];
+      var rowsBa = listBa.map(function (ba) {
+        return [
+          ba.no_urut,
+          ba.tgl_utama,
+          ba.no_surat,
+          ba.kategori,
+          ba.ringkasan,
+          ba.ket || '-',
+          ba.file_url || '-'
+        ];
+      });
+      downloadCsvFile('Buku_Berita_Acara_Desa_Selasari_' + yr + '.csv', headersBa, rowsBa);
+      store.notify('Berkas CSV Buku Berita Acara berhasil diunduh.', 'success');
+      return;
+    }
+
+    if (tab === 'EKSPEDISI') {
+      var listEksp = (store.suratKeluarList || []).filter(inYear);
+      if (listEksp.length === 0) {
+        store.notify('Tidak ada data Buku Ekspedisi untuk diekspor.', 'warning');
+        return;
+      }
+      var headersEksp = ['No.', 'Tanggal Pengiriman', 'Nomor Surat', 'Tanggal Surat', 'Isi Singkat Surat', 'Ditujukan Kepada', 'Status Pengiriman', 'Nama Penerima', 'Tanggal Diterima'];
+      var rowsEksp = listEksp.map(function (sk, idx) {
+        var meta = (typeof window.parseDocMetadataObject_ === 'function')
+          ? window.parseDocMetadataObject_(sk.metadata)
+          : (sk.metadata || {});
+        return [
+          idx + 1,
+          sk.tgl_utama,
+          sk.no_surat,
+          sk.tgl_surat,
+          sk.ringkasan,
+          (window.formatMultiTujuanDisplay ? window.formatMultiTujuanDisplay(sk.pihak) : sk.pihak),
+          meta.bukti_status || 'BELUM_ADA_BUKTI',
+          meta.bukti_penerima || '-',
+          meta.bukti_tgl_terima || '-'
+        ];
+      });
+      downloadCsvFile('Buku_Ekspedisi_Desa_Selasari_' + yr + '.csv', headersEksp, rowsEksp);
+      store.notify('Berkas CSV Buku Ekspedisi berhasil diunduh.', 'success');
+      return;
+    }
+
+    if (tab === 'REKAP_TUGAS') {
+      var listTugas = (store.tugasList || []).filter(inYear);
+      if (listTugas.length === 0) {
+        store.notify('Tidak ada data Rekap Pelaksana Tugas untuk diekspor.', 'warning');
+        return;
+      }
+      var headersTugas = ['No. Urut', 'Nomor SPT', 'Tanggal SPT', 'Pelaksana Utama', 'Jabatan', 'Daftar Pengikut', 'Maksud Tugas', 'Tempat Tujuan', 'Tgl Berangkat', 'Tgl Kembali', 'Hasil Kegiatan'];
+      var rowsTugas = listTugas.map(function (t, idx) {
+        var pengikutNames = Array.isArray(t.pengikut)
+          ? t.pengikut.map(function (p) { return p.nama + ' (' + p.jabatan + ')'; }).join('; ')
+          : '-';
+        return [
+          t.no_urut || (idx + 1),
+          t.nomor_spt,
+          t.tgl_spt,
+          t.pelaksana_utama,
+          t.pelaksana_jabatan,
+          pengikutNames || '-',
+          t.maksud_tugas,
+          t.tempat_tujuan,
+          t.tgl_berangkat,
+          t.tgl_kembali,
+          t.hasil_kegiatan || '-'
+        ];
+      });
+      downloadCsvFile('Rekap_SPT_SPD_Desa_Selasari_' + yr + '.csv', headersTugas, rowsTugas);
+      store.notify('Berkas CSV Rekap Pelaksana Tugas berhasil diunduh.', 'success');
+    }
+  }
+
+  window.exportActiveBukuCsv = exportActiveBukuCsv;
+  window.DIGARSARI_EXPORT = {
+    escapeCsvCell: escapeCsvCell,
+    downloadCsvFile: downloadCsvFile,
+    exportActiveBukuCsv: exportActiveBukuCsv
+  };
+})();
+</script>

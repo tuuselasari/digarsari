@@ -1,0 +1,1220 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — fe.12_AdminUtility.html (Layer 3: Admin, Utility & Audit)   -->
+<!-- Mencakup:                                                                 -->
+<!-- - VIEW 7: Riwayat Aktivitas Sistem (Audit Log)                            -->
+<!-- - VIEW 8: Manajemen Pengguna (Khusus Admin)                               -->
+<!-- - VIEW 8B: Pengaturan KLASIFIKASI_ARSIP, TEMPLATE & CONFIG (Khusus Admin) -->
+<!-- - VIEW 9: Profil Akun Mandiri                                             -->
+<!-- - Controller Alpine: adminMasterModule                                    -->
+<!-- ========================================================================= -->
+
+<!-- ========================================================================= -->
+<!-- VIEW 7: RIWAYAT AKTIVITAS SISTEM (AUDIT LOG)                              -->
+<!-- ========================================================================= -->
+<section id="view-riwayat" x-show="$store.app.activeView === 'riwayat'" class="view-panel">
+  <div
+    class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+      <h3 class="text-base font-black text-slate-900 dark:text-white">Riwayat Aktivitas &amp; Jejak Audit Sistem</h3>
+      <p class="text-xs text-slate-500">Menampilkan 100 catatan aktivitas terakhir seluruh pengguna DIGARSARI</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead>
+          <tr class="bg-slate-50 dark:bg-slate-800 font-bold uppercase text-slate-500 border-b border-slate-200">
+            <th class="py-3 px-4">Waktu</th>
+            <th class="py-3 px-4">Pengguna</th>
+            <th class="py-3 px-4">Jenis Aktivitas</th>
+            <th class="py-3 px-4">Keterangan</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          <template x-for="log in ($store.app.stats.recentLogs || [])" :key="log.id">
+            <tr>
+              <td class="py-2.5 px-4 whitespace-nowrap text-slate-500" x-text="log.waktu"></td>
+              <td class="py-2.5 px-4 font-bold text-slate-800 dark:text-slate-200" x-text="log.user"></td>
+              <td class="py-2.5 px-4">
+                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold text-[10px]" x-text="log.aktivitas"></span>
+              </td>
+              <td class="py-2.5 px-4 text-slate-600 dark:text-slate-300" x-text="log.ket"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================= -->
+<!-- VIEW 8: MANAJEMEN PENGGUNA (KHUSUS ADMIN)                                 -->
+<!-- ========================================================================= -->
+<section id="view-users" x-show="$store.app.activeView === 'users' && $store.app.isAdmin" x-data="{
+           userForm: { id: '', name: '', username: '', email: '', password: '', role: 'STAF' },
+           savingUser: false,
+           async saveUser() {
+             if (!this.userForm.name.trim() || !this.userForm.username.trim()) {
+               $store.app.notify('Nama dan Username wajib diisi.', 'warning');
+               return;
+             }
+             this.savingUser = true;
+             try {
+               var payload = Object.assign({}, this.userForm, {
+                 request_id: window.DIGARSARI_UTILS.generateRequestId('USR')
+               });
+               var res = await callApi('users:save', payload, { loadingText: 'Menyimpan akun pengguna...' });
+               if (res.success) {
+                 $store.app.notify(res.message, 'success');
+                 this.userForm = { id: '', name: '', username: '', email: '', password: '', role: 'STAF' };
+                 await $store.app.refreshAllData(true);
+               } else {
+                 $store.app.notify(res.message, 'error');
+               }
+             } finally {
+               this.savingUser = false;
+             }
+           }
+         }" class="view-panel grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs h-fit">
+    <h3 class="text-sm font-black uppercase text-slate-800 dark:text-white mb-4"
+      x-text="userForm.id ? 'Edit Akun Pengguna' : 'Tambah Akun Pengguna Baru'"></h3>
+    <form @submit.prevent="saveUser()" class="space-y-3">
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap</label>
+        <input type="text" x-model="userForm.name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Username</label>
+        <input type="text" x-model="userForm.username" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Email Google (Untuk SSO)</label>
+        <input type="email" x-model="userForm.email" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Peran / Hak Akses (Role)</label>
+        <select x-model="userForm.role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+          <option value="ADMIN">ADMIN (Akses Penuh)</option>
+          <option value="KADES">KADES (Lihat &amp; Verifikasi)</option>
+          <option value="SEKDES">SEKDES (Lihat &amp; Verifikasi)</option>
+          <option value="KAUR">KAUR (Input &amp; Kelola Arsip)</option>
+          <option value="KASI">KASI (Input &amp; Kelola Arsip)</option>
+          <option value="STAF">STAF (Input &amp; Kelola Arsip)</option>
+          <option value="KADUS">KADUS (Input &amp; Kelola Arsip)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1"
+               x-text="userForm.id ? 'Password Baru (Kosongkan jika tetap)' : 'Password (Min. 6 Karakter)'"></label>
+        <input type="password" x-model="userForm.password" :required="!userForm.id" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+      </div>
+      <div class="pt-2 flex gap-2">
+        <button type="submit" :disabled="savingUser" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan Akun</button>
+        <button type="button" x-show="userForm.id" @click="userForm = { id: '', name: '', username: '', email: '', password: '', role: 'STAF' }" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <div
+    class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+    <table class="w-full text-left border-collapse text-xs">
+      <thead>
+        <tr class="bg-slate-50 dark:bg-slate-800 font-bold uppercase text-slate-500 border-b border-slate-200">
+          <th class="py-3 px-4">Nama &amp; Email</th>
+          <th class="py-3 px-4">Username</th>
+          <th class="py-3 px-4">Role</th>
+          <th class="py-3 px-4">Login Terakhir</th>
+          <th class="py-3 px-4 text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        <template x-for="u in ($store.app.usersList || [])" :key="u.id">
+          <tr>
+            <td class="py-3 px-4">
+              <div class="font-bold text-slate-900 dark:text-white" x-text="u.name"></div>
+              <div class="text-[11px] text-slate-500" x-text="u.email"></div>
+            </td>
+            <td class="py-3 px-4 font-semibold" x-text="u.username"></td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]" x-text="u.role"></span>
+            </td>
+            <td class="py-3 px-4 text-slate-500" x-text="u.last_login"></td>
+            <td class="py-3 px-4 text-right">
+              <button type="button" @click="userForm = { id: u.id, name: u.name, username: u.username, email: u.email === '-' ? '' : u.email, password: '', role: u.role }" class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg">
+                <span class="material-symbols-outlined text-[18px]">edit</span>
+              </button>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ========================================================================= -->
+<!-- VIEW 8B: PENGATURAN KLASIFIKASI_ARSIP, TEMPLATE & CONFIG (KHUSUS ADMIN)   -->
+<!-- ========================================================================= -->
+<section id="view-admin-master"
+         x-show="$store.app.activeView === 'admin-master' && $store.app.isAdmin"
+         x-data="adminMasterModule()"
+         class="view-panel space-y-5">
+
+  <!-- Header & Sub-Tab Master Admin -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h3 class="text-base font-black text-slate-900 dark:text-white">Pengaturan Master Data (KLASIFIKASI_ARSIP, TEMPLATE &amp; CONFIG)</h3>
+      <p class="text-xs text-slate-500">Kelola katalog kode klasifikasi arsip, editor naskah surat, serta konfigurasi kop surat &amp; pejabat desa.</p>
+    </div>
+    <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 dark:bg-slate-800 gap-1">
+      <button type="button"
+              @click="adminSubTab = 'KLASIFIKASI'; loadKlasifikasiRows()"
+              :class="adminSubTab === 'KLASIFIKASI' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">
+        KLASIFIKASI_ARSIP
+      </button>
+      <button type="button"
+              @click="adminSubTab = 'TEMPLATE'; loadTemplateRows(); if (klasifikasiRows.length === 0) loadKlasifikasiRows()"
+              :class="adminSubTab === 'TEMPLATE' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">
+        TEMPLATE &amp; VIEWER SURAT
+      </button>
+      <button type="button"
+              @click="adminSubTab = 'CONFIG'; loadConfigRows()"
+              :class="adminSubTab === 'CONFIG' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">
+        CONFIG
+      </button>
+    </div>
+  </div>
+
+  <!-- SUB-TAB 1: KLASIFIKASI_ARSIP -->
+  <div x-show="adminSubTab === 'KLASIFIKASI'" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Form Tambah / Edit Klasifikasi -->
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs h-fit">
+      <h4 class="text-sm font-black uppercase text-slate-800 dark:text-white mb-4"
+          x-text="klasifikasiForm.id ? 'Edit Kode Klasifikasi' : 'Tambah Kode Klasifikasi'"></h4>
+      <form @submit.prevent="saveKlasifikasi()" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Kode Klasifikasi</label>
+          <input type="text"
+                 x-model="klasifikasiForm.kode"
+                 placeholder="Contoh: MD.01.02.01 atau 400.10.3"
+                 required
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold uppercase">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Uraian / Pokok Masalah</label>
+          <textarea rows="2"
+                    x-model="klasifikasiForm.uraian"
+                    placeholder="Uraian klasifikasi arsip..."
+                    required
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Grup Rujukan</label>
+            <select x-model="klasifikasiForm.grup"
+                    @change="if (!klasifikasiForm.rujukan) klasifikasiForm.rujukan = (klasifikasiForm.grup === 'PERMENDAGRI_83' ? 'Permendagri 83/2022' : 'Perbup Pangandaran 35.A/2018')"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+              <option value="PERBUP_35A">PERBUP_35A</option>
+              <option value="PERMENDAGRI_83">PERMENDAGRI_83</option>
+              <option value="LAINNYA">LAINNYA</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Urutan</label>
+            <input type="number"
+                   min="1"
+                   x-model="klasifikasiForm.urutan"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Dasar Rujukan</label>
+          <input type="text"
+                 x-model="klasifikasiForm.rujukan"
+                 placeholder="Contoh: Perbup Pangandaran 35.A/2018"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Status</label>
+          <select x-model="klasifikasiForm.aktif"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+            <option value="AKTIF">AKTIF</option>
+            <option value="NONAKTIF">NONAKTIF</option>
+          </select>
+        </div>
+        <div class="pt-2 flex gap-2">
+          <button type="submit"
+                  :disabled="savingKlasifikasi"
+                  class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+            <span x-text="savingKlasifikasi ? 'Menyimpan...' : 'Simpan Klasifikasi'"></span>
+          </button>
+          <button type="button"
+                  @click="resetKlasifikasiForm()"
+                  class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">
+            Reset
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Tabel Daftar KLASIFIKASI_ARSIP -->
+    <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+          <input type="text"
+                 x-model="klasifikasiSearch"
+                 placeholder="Cari kode atau uraian klasifikasi..."
+                 class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs flex-1 min-w-[180px]">
+          <select x-model="klasifikasiFilterGrup"
+                  class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+            <option value="ALL">Semua Grup</option>
+            <option value="PERBUP_35A">PERBUP_35A</option>
+            <option value="PERMENDAGRI_83">PERMENDAGRI_83</option>
+            <option value="LAINNYA">LAINNYA</option>
+          </select>
+        </div>
+        <button type="button"
+                @click="loadKlasifikasiRows()"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
+          Muat Ulang
+        </button>
+      </div>
+      <div class="overflow-x-auto max-h-[540px] overflow-y-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="sticky top-0 z-10">
+            <tr class="bg-slate-50 dark:bg-slate-800 font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
+              <th class="py-3 px-3">Kode</th>
+              <th class="py-3 px-3">Uraian</th>
+              <th class="py-3 px-3">Grup &amp; Rujukan</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-if="filteredKlasifikasiRows.length === 0">
+              <tr>
+                <td colspan="5" class="py-6 px-4 text-center text-slate-500">
+                  <span x-text="loadingKlasifikasi ? 'Memuat data klasifikasi...' : 'Tidak ada data klasifikasi yang sesuai.'"></span>
+                </td>
+              </tr>
+            </template>
+            <template x-for="row in filteredKlasifikasiRows" :key="row.id + '_' + row.kode">
+              <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+                <td class="py-2.5 px-3 font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap" x-text="row.kode"></td>
+                <td class="py-2.5 px-3 text-slate-800 dark:text-slate-200" x-text="row.uraian"></td>
+                <td class="py-2.5 px-3">
+                  <div class="font-bold text-[10px] text-slate-700 dark:text-slate-300" x-text="row.grup"></div>
+                  <div class="text-[11px] text-slate-500" x-text="row.rujukan"></div>
+                </td>
+                <td class="py-2.5 px-3">
+                  <span :class="row.aktif === 'NONAKTIF' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'"
+                        class="px-2 py-0.5 rounded font-bold text-[10px]"
+                        x-text="row.aktif"></span>
+                </td>
+                <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                  <button type="button"
+                          @click="useKlasifikasiInTemplate(row)"
+                          title="Pakai kode ini di Editor Template Surat"
+                          class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">post_add</span>
+                  </button>
+                  <button type="button"
+                          @click="editKlasifikasiRow(row)"
+                          title="Edit"
+                          class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">edit</span>
+                  </button>
+                  <button type="button"
+                          @click="deleteKlasifikasiRow(row)"
+                          title="Hapus"
+                          class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">delete</span>
+                  </button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUB-TAB 2: TEMPLATE EDITOR & LIVE VIEWER -->
+  <div x-show="adminSubTab === 'TEMPLATE'" class="space-y-5">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-indigo-600 text-[20px]">edit_document</span>
+          <h4 class="text-sm font-black uppercase text-slate-800 dark:text-white"
+              x-text="templateForm.id ? ('Edit Template: ' + templateForm.nama_template) : 'Editor & Live Viewer Template Surat Baru'"></h4>
+        </div>
+
+        <div class="inline-flex p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
+          <button type="button" @click="templateEditorMode = 'EDITOR'"
+                  :class="templateEditorMode === 'EDITOR' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'"
+                  class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Kode HTML
+          </button>
+          <button type="button" @click="templateEditorMode = 'SPLIT'"
+                  :class="templateEditorMode === 'SPLIT' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'"
+                  class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Editor + Viewer
+          </button>
+          <button type="button" @click="templateEditorMode = 'PREVIEW'"
+                  :class="templateEditorMode === 'PREVIEW' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'"
+                  class="px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Pratinjau Penuh
+          </button>
+        </div>
+      </div>
+
+      <div class="p-5 grid grid-cols-1 gap-6"
+           :class="templateEditorMode === 'SPLIT' ? 'xl:grid-cols-12' : 'grid-cols-1'">
+
+        <form @submit.prevent="saveTemplateRow()"
+              x-show="templateEditorMode !== 'PREVIEW'"
+              :class="templateEditorMode === 'SPLIT' ? 'xl:col-span-6' : ''"
+              class="space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Kode Klasifikasi *</label>
+              <input type="text"
+                     list="klasifikasi-datalist"
+                     x-model="templateForm.kode_klasifikasi"
+                     placeholder="400.12.1"
+                     required
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold">
+              <datalist id="klasifikasi-datalist">
+                <template x-for="k in klasifikasiRows" :key="k.kode">
+                  <option :value="k.kode" x-text="k.kode + ' — ' + k.uraian"></option>
+                </template>
+              </datalist>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Kode Jenis *</label>
+              <input type="text" x-model="templateForm.kode_jenis" placeholder="SK_DOMISILI" required
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold uppercase">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Status</label>
+              <select x-model="templateForm.status_template"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                <option value="AKTIF">AKTIF</option>
+                <option value="NONAKTIF">NONAKTIF</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Nama Jenis Surat / Register *</label>
+              <input type="text" x-model="templateForm.nama_template" placeholder="Surat Keterangan Domisili" required
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Kategori Modul</label>
+              <select x-model="templateForm.kategori_modul"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                <option value="SURAT_KETERANGAN">SURAT_KETERANGAN</option>
+                <option value="BUKU_REGISTER">BUKU_REGISTER</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Dasar Hukum / Regulasi</label>
+            <input type="text" x-model="templateForm.dasar_hukum"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-600 dark:text-slate-300">Editor Isi Naskah (HTML)</label>
+              <div class="flex items-center gap-1">
+                <button type="button" @click="wrapSelectionWithTag('strong')" title="Tebal (Bold)"
+                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-black cursor-pointer">B</button>
+                <button type="button" @click="wrapSelectionWithTag('em')" title="Miring (Italic)"
+                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] italic font-semibold cursor-pointer">I</button>
+                <button type="button" @click="wrapSelectionWithTag('u')" title="Garis Bawah"
+                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] underline cursor-pointer">U</button>
+                <button type="button" @click="wrapSelectionWithTag('p')" title="Paragraf Baru"
+                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-mono cursor-pointer">&lt;p&gt;</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <span class="text-[10px] font-bold uppercase text-slate-400 mr-1">Sisip Variabel:</span>
+              <template x-for="tok in templateTokens" :key="tok">
+                <button type="button"
+                        @click="insertTokenToTemplate(tok)"
+                        class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-mono text-[10px] font-bold transition cursor-pointer"
+                        x-text="tok"></button>
+              </template>
+            </div>
+
+            <textarea rows="6"
+                      x-ref="tplBodyEditor"
+                      x-model="templateForm.body_template_html"
+                      placeholder="<p>Menerangkan bahwa yang bersangkutan benar warga Desa Selasari...</p>"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono leading-relaxed"></textarea>
+          </div>
+
+          <div class="pt-1 flex flex-wrap items-center gap-2">
+            <button type="submit" :disabled="savingTemplate"
+                    class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs">
+              <span class="material-symbols-outlined text-[16px]">save</span>
+              <span x-text="savingTemplate ? 'Menyimpan...' : 'Simpan Template & Klasifikasi'"></span>
+            </button>
+            <button type="button" @click="resetTemplateForm()"
+                    class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">
+              Template Baru
+            </button>
+          </div>
+        </form>
+
+        <div x-show="templateEditorMode !== 'EDITOR'"
+             :class="templateEditorMode === 'SPLIT' ? 'xl:col-span-6' : ''"
+             class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-emerald-600">visibility</span>
+              <span>Live Viewer Naskah Surat (Arial 12pt)</span>
+            </span>
+            <span class="text-[11px] text-slate-400">Sorotan kuning = variabel terisi otomatis</span>
+          </div>
+
+          <div style="font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.5; color: #000000;"
+               class="p-6 rounded-2xl border border-slate-300 bg-white shadow-inner max-h-[540px] overflow-y-auto">
+            <div x-html="liveKopSuratPreviewHtml"></div>
+
+            <div class="text-center my-4">
+              <div class="font-bold uppercase underline"
+                   x-text="templateForm.nama_template || 'SURAT KETERANGAN'"></div>
+              <div class="mt-0.5">
+                Nomor: B/<span x-text="templateForm.kode_klasifikasi || '400.12.1'"></span>/001-SK/XI/2026
+              </div>
+            </div>
+
+            <p class="text-justify mb-3 indent-6">
+              Yang bertanda tangan di bawah ini Kepala Desa <span x-text="($store.app.config && $store.app.config.DESA) || 'Selasari'"></span>,
+              Kecamatan <span x-text="($store.app.config && $store.app.config.KECAMATAN) || 'Parigi'"></span>,
+              Kabupaten <span x-text="($store.app.config && $store.app.config.KABUPATEN) || 'Pangandaran'"></span>,
+              menerangkan dengan sebenarnya bahwa:
+            </p>
+
+            <table class="w-full mb-3 ml-4 text-[10.5pt]">
+              <tbody>
+                <tr><td class="w-40">Nama Lengkap</td><td class="w-3">:</td><td class="font-bold" x-text="templateSampleData.NAMA"></td></tr>
+                <tr><td>NIK</td><td>:</td><td x-text="templateSampleData.NIK_MASKED"></td></tr>
+                <tr><td>Tempat, Tgl Lahir</td><td>:</td><td x-text="templateSampleData.TTL"></td></tr>
+                <tr><td>Alamat</td><td>:</td><td x-text="templateSampleData.ALAMAT"></td></tr>
+              </tbody>
+            </table>
+
+            <div class="text-justify mb-3 indent-6" x-html="renderedTemplatePreviewHtml"></div>
+
+            <p class="text-justify mb-6 indent-6">
+              Demikian surat keterangan ini dibuat dengan sebenarnya untuk dapat dipergunakan sebagaimana mestinya.
+            </p>
+
+            <div class="flex justify-end mt-4">
+              <div class="w-64 text-center">
+                <div>Selasari, 29 November 2026</div>
+                <div>Kepala Desa <span x-text="($store.app.config && $store.app.config.DESA) || 'Selasari'"></span></div>
+                <div class="h-14"></div>
+                <div class="font-bold underline uppercase"
+                     x-text="($store.app.config && $store.app.config.NAMA_KADES) || 'UDIN TUGASWARA, A.Md.'"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 flex-1">
+          <input type="text" x-model="templateSearch" placeholder="Cari kode klasifikasi, kode jenis, atau nama surat..."
+                 class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs flex-1 min-w-[200px]">
+          <select x-model="templateFilterModul"
+                  class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+            <option value="ALL">Semua Modul</option>
+            <option value="SURAT_KETERANGAN">SURAT_KETERANGAN</option>
+            <option value="BUKU_REGISTER">BUKU_REGISTER</option>
+          </select>
+        </div>
+        <button type="button" @click="loadTemplateRows()"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
+          Muat Ulang
+        </button>
+      </div>
+      <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="sticky top-0 z-10">
+            <tr class="bg-slate-50 dark:bg-slate-800 font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
+              <th class="py-3 px-3">Klasifikasi</th>
+              <th class="py-3 px-3">Jenis Surat</th>
+              <th class="py-3 px-3">Dasar Hukum</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="tpl in filteredTemplateRows" :key="tpl.id">
+              <tr :class="templateForm.id === tpl.id ? 'bg-indigo-50/70 dark:bg-indigo-950/30' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'">
+                <td class="py-2.5 px-3 font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap" x-text="tpl.kode_klasifikasi"></td>
+                <td class="py-2.5 px-3">
+                  <div class="font-bold text-slate-800 dark:text-slate-200" x-text="tpl.nama_template"></div>
+                  <div class="text-[10px] font-mono text-slate-500" x-text="tpl.kode_jenis + ' • ' + tpl.kategori_modul"></div>
+                </td>
+                <td class="py-2.5 px-3 text-slate-500" x-text="tpl.dasar_hukum || '-'"></td>
+                <td class="py-2.5 px-3">
+                  <span :class="tpl.status_template === 'NONAKTIF' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'"
+                        class="px-2 py-0.5 rounded font-bold text-[10px]" x-text="tpl.status_template"></span>
+                </td>
+                <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                  <button type="button" @click="editTemplateRow(tpl)" title="Buka di Editor & Viewer"
+                          class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-[11px] cursor-pointer mr-1">
+                    Edit &amp; Preview
+                  </button>
+                  <button type="button" @click="duplicateTemplateRow(tpl)" title="Duplikasi Template"
+                          class="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]">content_copy</span>
+                  </button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUB-TAB 3: CONFIG + LIVE KOP SURAT VIEWER -->
+  <div x-show="adminSubTab === 'CONFIG'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div class="lg:col-span-5 space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <h4 class="text-sm font-black uppercase text-slate-800 dark:text-white mb-4">Atur Parameter CONFIG</h4>
+        <form @submit.prevent="saveConfigItem()" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Kunci (KEY)</label>
+            <input type="text"
+                   x-model="configForm.key"
+                   placeholder="Contoh: KODE_DESA atau NAMA_KADES"
+                   required
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold uppercase">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Nilai (VALUE)</label>
+            <input type="text"
+                   x-model="configForm.value"
+                   placeholder="Masukkan nilai konfigurasi..."
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Keterangan</label>
+            <input type="text"
+                   x-model="configForm.keterangan"
+                   placeholder="Deskripsi parameter..."
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+          </div>
+          <div class="pt-2 flex gap-2">
+            <button type="submit"
+                    :disabled="savingConfig"
+                    class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+              <span x-text="savingConfig ? 'Menyimpan...' : 'Simpan CONFIG'"></span>
+            </button>
+            <button type="button"
+                    @click="configForm = { key: '', value: '', keterangan: '' }"
+                    class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">
+              Bersihkan
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div class="text-xs font-black uppercase text-slate-500 mb-3 flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[16px] text-indigo-600">preview</span>
+          <span>Pratinjau Kop Surat Langsung</span>
+        </div>
+        <div class="p-3 rounded-xl border border-slate-300 bg-white overflow-x-auto"
+             x-html="liveKopSuratPreviewHtml"></div>
+      </div>
+    </div>
+
+    <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden h-fit">
+      <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <input type="text" x-model="configSearch" placeholder="Cari parameter konfigurasi (DESA, NAMA_KADES, ALAMAT...)..."
+               class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs flex-1">
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800 font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
+              <th class="py-3 px-4">KEY</th>
+              <th class="py-3 px-4">VALUE</th>
+              <th class="py-3 px-4">Keterangan</th>
+              <th class="py-3 px-4 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="cfgItem in filteredConfigItems" :key="cfgItem.key">
+              <tr @click="selectConfigItem(cfgItem)"
+                  :class="configForm.key === cfgItem.key ? 'bg-indigo-50/70 dark:bg-indigo-950/30' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'"
+                  class="cursor-pointer transition">
+                <td class="py-2.5 px-4 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap" x-text="cfgItem.key"></td>
+                <td class="py-2.5 px-4 font-semibold text-indigo-700 dark:text-indigo-300 break-all" x-text="cfgItem.value || '-'"></td>
+                <td class="py-2.5 px-4 text-slate-500" x-text="cfgItem.keterangan || '-'"></td>
+                <td class="py-2.5 px-4 text-right">
+                  <button type="button"
+                          @click.stop="selectConfigItem(cfgItem)"
+                          title="Sunting"
+                          class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">edit</span>
+                  </button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================= -->
+<!-- VIEW 9: PROFIL AKUN MANDIRI                                               -->
+<!-- ========================================================================= -->
+<section id="view-profil" x-show="$store.app.activeView === 'profil'" x-data="{
+           name: '',
+           email: '',
+           password: '',
+           saving: false,
+           init() {
+             this.$watch('$store.app.user', (u) => {
+               if (u) {
+                 this.name = u.name || '';
+                 this.email = u.email || '';
+               }
+             });
+             if ($store.app.user) {
+               this.name = $store.app.user.name || '';
+               this.email = $store.app.user.email || '';
+             }
+           },
+           async updateProfile() {
+             if (!this.name.trim()) {
+               $store.app.notify('Nama lengkap wajib diisi.', 'warning');
+               return;
+             }
+             this.saving = true;
+             try {
+               var res = await callApi('auth:updateProfile', {
+                 name: this.name.trim(),
+                 email: this.email.trim(),
+                 password: this.password,
+                 request_id: window.DIGARSARI_UTILS.generateRequestId('PROF')
+               }, { loadingText: 'Memperbarui profil...' });
+               if (res.success && res.user) {
+                 $store.app.user = res.user;
+                 this.password = '';
+                 $store.app.notify(res.message, 'success');
+               } else {
+                 $store.app.notify(res.message || 'Gagal memperbarui profil.', 'error');
+               }
+             } finally {
+               this.saving = false;
+             }
+           }
+         }" class="view-panel max-w-xl mx-auto">
+  <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+    <h3 class="text-lg font-black text-slate-900 dark:text-white mb-1">Pengaturan Profil Pengguna</h3>
+    <p class="text-xs text-slate-500 mb-5">Perbarui nama tampilan, alamat email Google SSO, atau kata sandi akun Anda.
+    </p>
+
+    <form @submit.prevent="updateProfile()" class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Username (Tidak Dapat Diubah)</label>
+        <input type="text" :value="$store.app.user ? $store.app.user.username : ''" disabled class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-xs font-bold text-slate-500">
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Nama Lengkap</label>
+        <input type="text" x-model="name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold">
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Email Google SSO</label>
+        <input type="email" x-model="email" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Kata Sandi Baru (Kosongkan jika tidak ingin mengganti)</label>
+        <input type="password" x-model="password" placeholder="Minimal 6 karakter" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+      </div>
+      <div class="pt-2 flex justify-end">
+        <button type="submit" :disabled="saving" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm">
+          <span x-text="saving ? 'Menyimpan...' : 'Simpan Perubahan Profil'"></span>
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<script>
+/**
+ * ============================================================================
+ * DIGARSARI — fe.12_AdminUtility.html Controller (adminMasterModule)
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  function getStore() {
+    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+  }
+
+  function getConfig() {
+    var store = getStore();
+    if (store && store.config && Object.keys(store.config).length > 0) return store.config;
+    return window.appConfigGlobal || {};
+  }
+
+  function genReqId(prefix) {
+    return (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.generateRequestId === 'function')
+      ? window.DIGARSARI_UTILS.generateRequestId(prefix)
+      : ((prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9));
+  }
+
+  window.adminMasterModule = function () {
+    return {
+      adminSubTab: 'KLASIFIKASI',
+      klasifikasiFilterGrup: 'ALL',
+      klasifikasiSearch: '',
+      loadingKlasifikasi: false,
+      savingKlasifikasi: false,
+      klasifikasiRows: [],
+      klasifikasiForm: {
+        id: '',
+        kode: '',
+        uraian: '',
+        grup: 'PERBUP_35A',
+        rujukan: 'Perbup Pangandaran 35.A/2018',
+        urutan: 1,
+        aktif: 'AKTIF'
+      },
+      templateSearch: '',
+      templateFilterModul: 'ALL',
+      templateEditorMode: 'SPLIT',
+      loadingTemplates: false,
+      savingTemplate: false,
+      templateRows: [],
+      templateTokens: ['{{keperluan}}', '{{NAMA}}', '{{NIK_MASKED}}', '{{TTL}}', '{{ALAMAT}}', '{{nama_usaha}}', '{{jenis_usaha}}', '{{lokasi_usaha}}'],
+      templateSampleData: {
+        NAMA: 'BARON ALFONSO',
+        NIK_MASKED: '3218********0002',
+        TTL: 'Ciamis, 12 Desember 1992',
+        ALAMAT: 'Dusun Selasari RT 001 RW 002 Desa Selasari',
+        keperluan: 'Persyaratan Administrasi Perbankan / KIP Kuliah',
+        nama_usaha: 'Warung Sembako Barokah',
+        jenis_usaha: 'Perdagangan Eceran',
+        lokasi_usaha: 'Dusun Selasari RT 001 RW 002'
+      },
+      templateForm: {
+        id: '',
+        kode_jenis: '',
+        nama_template: '',
+        kategori_modul: 'SURAT_KETERANGAN',
+        kode_klasifikasi: '400.12.1',
+        dasar_hukum: 'Permendagri Nomor 47 Tahun 2016',
+        status_template: 'AKTIF',
+        body_template_html: '<p>Menerangkan bahwa yang bersangkutan benar warga Desa Selasari untuk keperluan: <strong>{{keperluan}}</strong>.</p>'
+      },
+      configSearch: '',
+      configItems: [],
+      savingConfig: false,
+      configForm: {
+        key: '',
+        value: '',
+        keterangan: ''
+      },
+
+      init: function () {
+        var self = this;
+        this.$watch('$store.app.activeView', function (viewName) {
+          if (viewName === 'admin-master' && self.$store.app && self.$store.app.isAdmin) {
+            self.loadKlasifikasiRows();
+            self.loadTemplateRows();
+            self.loadConfigRows();
+          }
+        });
+        this.$watch('$store.app.config', function () {
+          if (self.$store.app && self.$store.app.activeView === 'admin-master') {
+            self.loadConfigRows();
+          }
+        });
+        if (this.$store.app && this.$store.app.activeView === 'admin-master' && this.$store.app.isAdmin) {
+          this.loadKlasifikasiRows();
+          this.loadTemplateRows();
+          this.loadConfigRows();
+        }
+      },
+
+      get filteredKlasifikasiRows() {
+        var grp = String(this.klasifikasiFilterGrup || 'ALL').toUpperCase();
+        var q = String(this.klasifikasiSearch || '').trim().toLowerCase();
+        return (this.klasifikasiRows || []).filter(function (row) {
+          if (grp !== 'ALL' && String(row.grup || '').toUpperCase() !== grp) return false;
+          if (!q) return true;
+          var hay = [row.kode, row.uraian, row.grup, row.rujukan, row.aktif].join(' ').toLowerCase();
+          return hay.indexOf(q) !== -1;
+        });
+      },
+
+      resetKlasifikasiForm: function () {
+        var nextUrut = (this.klasifikasiRows && this.klasifikasiRows.length > 0) ? (this.klasifikasiRows.length + 1) : 1;
+        this.klasifikasiForm = {
+          id: '', kode: '', uraian: '', grup: 'PERBUP_35A',
+          rujukan: 'Perbup Pangandaran 35.A/2018', urutan: nextUrut, aktif: 'AKTIF'
+        };
+      },
+
+      editKlasifikasiRow: function (row) {
+        if (!row) return;
+        this.klasifikasiForm = {
+          id: row.id || '', kode: row.kode || '', uraian: row.uraian || '',
+          grup: row.grup || 'PERBUP_35A', rujukan: row.rujukan || 'Perbup Pangandaran 35.A/2018',
+          urutan: Number(row.urutan) || 1,
+          aktif: (String(row.aktif || 'AKTIF').toUpperCase() === 'NONAKTIF') ? 'NONAKTIF' : 'AKTIF'
+        };
+      },
+
+      useKlasifikasiInTemplate: function (row) {
+        if (!row) return;
+        this.templateForm.kode_klasifikasi = row.kode || '400.12.1';
+        this.adminSubTab = 'TEMPLATE';
+        if (this.templateRows.length === 0) this.loadTemplateRows();
+        if (this.$store.app) this.$store.app.notify('Kode klasifikasi ' + row.kode + ' diterapkan ke editor template.', 'info');
+      },
+
+      loadKlasifikasiRows: async function () {
+        if (typeof window.callApi !== 'function') return;
+        this.loadingKlasifikasi = true;
+        try {
+          var res = await window.callApi('klasifikasi:list', { includeInactive: true }, { silent: true });
+          if (res && res.success) {
+            var rawItems = Array.isArray(res.rows) ? res.rows : (Array.isArray(res.items) ? res.items : []);
+            this.klasifikasiRows = rawItems.map(function (it, idx) {
+              var code = String(it.kode || it.code || '').trim().toUpperCase();
+              var uraianRaw = String(it.uraian || it.label || '').trim();
+              var cleanUraian = uraianRaw.replace(new RegExp('^' + code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[—–-]\\s*', 'i'), '').trim() || uraianRaw;
+              return {
+                id: it.id || ('KLS-' + ('000' + (idx + 1)).slice(-4)),
+                kode: code,
+                uraian: cleanUraian,
+                grup: String(it.grup || it.group || 'PERBUP_35A').trim().toUpperCase(),
+                rujukan: String(it.rujukan || it.ref || 'Perbup Pangandaran 35.A/2018').trim(),
+                urutan: Number(it.urutan) || (idx + 1),
+                aktif: String(it.aktif || 'AKTIF').trim().toUpperCase()
+              };
+            });
+            if (!this.klasifikasiForm.id && !this.klasifikasiForm.kode) {
+              this.klasifikasiForm.urutan = this.klasifikasiRows.length + 1;
+            }
+          }
+        } finally {
+          this.loadingKlasifikasi = false;
+        }
+      },
+
+      saveKlasifikasi: async function () {
+        var store = this.$store.app;
+        var kodeClean = String(this.klasifikasiForm.kode || '').trim().toUpperCase();
+        var uraianClean = String(this.klasifikasiForm.uraian || '').trim();
+        if (!kodeClean || !uraianClean) {
+          if (store) store.notify('Kode klasifikasi dan uraian wajib diisi.', 'warning');
+          return;
+        }
+        this.savingKlasifikasi = true;
+        try {
+          var payload = {
+            id: this.klasifikasiForm.id, kode: kodeClean, uraian: uraianClean,
+            grup: String(this.klasifikasiForm.grup || 'PERBUP_35A').trim().toUpperCase(),
+            rujukan: String(this.klasifikasiForm.rujukan || '').trim(),
+            urutan: Number(this.klasifikasiForm.urutan) || 1,
+            aktif: String(this.klasifikasiForm.aktif || 'AKTIF').trim().toUpperCase(),
+            request_id: genReqId('KLS')
+          };
+          var res = await window.callApi('klasifikasi:save', payload, { loadingText: 'Menyimpan data KLASIFIKASI_ARSIP...' });
+          if (res && res.success) {
+            if (store) store.notify(res.message || 'Data klasifikasi berhasil disimpan.', 'success');
+            this.resetKlasifikasiForm();
+            await this.loadKlasifikasiRows();
+            if (store && typeof store.loadKlasifikasiCatalog === 'function') {
+              await store.loadKlasifikasiCatalog(true);
+            }
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan data klasifikasi.', 'error');
+          }
+        } finally {
+          this.savingKlasifikasi = false;
+        }
+      },
+
+      deleteKlasifikasiRow: function (row) {
+        if (!row || !row.kode || !this.$store.app) return;
+        var self = this;
+        var store = this.$store.app;
+        store.askConfirm({
+          title: 'Hapus Kode Klasifikasi?',
+          message: 'Kode klasifikasi ' + row.kode + ' (' + row.uraian + ') akan dihapus dari KLASIFIKASI_ARSIP. Lanjutkan?',
+          confirmText: 'Ya, Hapus',
+          danger: true,
+          onConfirm: function () {
+            window.callApi('klasifikasi:delete', {
+              id: row.id, kode: row.kode,
+              request_id: genReqId('KLS_DEL')
+            }, { loadingText: 'Menghapus kode klasifikasi...' }).then(function (res) {
+              if (res && res.success) {
+                store.notify(res.message || 'Kode klasifikasi berhasil dihapus.', 'success');
+                if (self.klasifikasiForm.kode === row.kode) self.resetKlasifikasiForm();
+                self.loadKlasifikasiRows();
+                if (typeof store.loadKlasifikasiCatalog === 'function') {
+                  store.loadKlasifikasiCatalog(true);
+                }
+              } else {
+                store.notify((res && res.message) || 'Gagal menghapus kode klasifikasi.', 'error');
+              }
+            });
+          }
+        });
+      },
+
+      get filteredTemplateRows() {
+        var q = String(this.templateSearch || '').trim().toLowerCase();
+        var mod = String(this.templateFilterModul || 'ALL').toUpperCase();
+        return (this.templateRows || []).filter(function (row) {
+          if (mod !== 'ALL' && String(row.kategori_modul || '').toUpperCase() !== mod) return false;
+          if (!q) return true;
+          var hay = [row.kode_klasifikasi, row.kode_jenis, row.nama_template, row.kategori_modul, row.dasar_hukum].join(' ').toLowerCase();
+          return hay.indexOf(q) !== -1;
+        });
+      },
+
+      insertTokenToTemplate: function (tokenText) {
+        var el = this.$refs.tplBodyEditor;
+        var current = String(this.templateForm.body_template_html || '');
+        if (el && typeof el.selectionStart === 'number') {
+          var start = el.selectionStart;
+          var end = el.selectionEnd;
+          this.templateForm.body_template_html = current.substring(0, start) + tokenText + current.substring(end);
+          this.$nextTick(function () {
+            el.focus();
+            el.setSelectionRange(start + tokenText.length, start + tokenText.length);
+          });
+        } else {
+          this.templateForm.body_template_html = current + (current ? ' ' : '') + tokenText;
+        }
+      },
+
+      wrapSelectionWithTag: function (tagName) {
+        var el = this.$refs.tplBodyEditor;
+        var current = String(this.templateForm.body_template_html || '');
+        if (el && typeof el.selectionStart === 'number') {
+          var start = el.selectionStart;
+          var end = el.selectionEnd;
+          var selected = current.substring(start, end) || 'Teks';
+          var wrapped = '<' + tagName + '>' + selected + '</' + tagName + '>';
+          this.templateForm.body_template_html = current.substring(0, start) + wrapped + current.substring(end);
+          this.$nextTick(function () {
+            el.focus();
+            el.setSelectionRange(start, start + wrapped.length);
+          });
+        } else {
+          this.templateForm.body_template_html = current + '<' + tagName + '>Teks</' + tagName + '>';
+        }
+      },
+
+      get renderedTemplatePreviewHtml() {
+        var rawHtml = String(this.templateForm.body_template_html || '').trim();
+        if (!rawHtml) {
+          rawHtml = '<p>Menerangkan bahwa pemohon tersebut di atas benar warga Desa Selasari untuk keperluan: <strong>{{keperluan}}</strong>.</p>';
+        }
+        var samples = this.templateSampleData || {};
+        return rawHtml.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, function (_, key) {
+          var val = samples[key] !== undefined ? samples[key] : (samples[key.toLowerCase()] !== undefined ? samples[key.toLowerCase()] : samples[key.toUpperCase()]);
+          if (val !== undefined && val !== '') {
+            return '<span style="background:#fef9c3;padding:0 3px;border-radius:3px;">' + window.escapeHtml(val) + '</span>';
+          }
+          return '<span style="background:#fee2e2;color:#991b1b;padding:0 4px;border-radius:3px;font-family:monospace;">{{' + window.escapeHtml(key) + '}}</span>';
+        });
+      },
+
+      get liveKopSuratPreviewHtml() {
+        var baseCfg = Object.assign({}, (this.$store && this.$store.app && this.$store.app.config) || getConfig());
+        if (this.configForm && this.configForm.key) {
+          baseCfg[String(this.configForm.key).trim().toUpperCase()] = String(this.configForm.value || '').trim();
+        }
+        if (typeof window.buildKopSuratHtmlFromConfig === 'function') {
+          return window.buildKopSuratHtmlFromConfig(baseCfg);
+        }
+        return '';
+      },
+
+      resetTemplateForm: function () {
+        this.templateForm = {
+          id: '', kode_jenis: '', nama_template: '', kategori_modul: 'SURAT_KETERANGAN',
+          kode_klasifikasi: '400.12.1', dasar_hukum: 'Permendagri Nomor 47 Tahun 2016', status_template: 'AKTIF',
+          body_template_html: '<p>Menerangkan bahwa yang bersangkutan benar warga Desa Selasari untuk keperluan: <strong>{{keperluan}}</strong>.</p>'
+        };
+      },
+
+      editTemplateRow: function (row) {
+        if (!row) return;
+        this.templateForm = {
+          id: row.id || '', kode_jenis: row.kode_jenis || '', nama_template: row.nama_template || '',
+          kategori_modul: row.kategori_modul || 'SURAT_KETERANGAN', kode_klasifikasi: row.kode_klasifikasi || '400.12.1',
+          dasar_hukum: row.dasar_hukum || '',
+          status_template: (String(row.status_template || 'AKTIF').toUpperCase() === 'NONAKTIF') ? 'NONAKTIF' : 'AKTIF',
+          body_template_html: row.body_template_html || ''
+        };
+      },
+
+      duplicateTemplateRow: function (row) {
+        if (!row) return;
+        this.templateForm = {
+          id: '', kode_jenis: (row.kode_jenis || 'SK_BARU') + '_COPY',
+          nama_template: (row.nama_template || 'Surat Keterangan') + ' (Salinan)',
+          kategori_modul: row.kategori_modul || 'SURAT_KETERANGAN', kode_klasifikasi: row.kode_klasifikasi || '400.12.1',
+          dasar_hukum: row.dasar_hukum || '', status_template: 'AKTIF', body_template_html: row.body_template_html || ''
+        };
+        if (this.$store.app) this.$store.app.notify('Template disalin ke editor. Silakan ubah kode jenis lalu simpan.', 'info');
+      },
+
+      loadTemplateRows: async function () {
+        if (typeof window.callApi !== 'function') return;
+        this.loadingTemplates = true;
+        try {
+          var res = await window.callApi('keterangan:templates', { includeInactive: true }, { silent: true });
+          if (res && res.success && Array.isArray(res.templates)) {
+            this.templateRows = res.templates;
+          }
+        } finally {
+          this.loadingTemplates = false;
+        }
+      },
+
+      saveTemplateRow: async function () {
+        var store = this.$store.app;
+        var kodeJenis = String(this.templateForm.kode_jenis || '').trim().toUpperCase().replace(/\s+/g, '_');
+        var namaTpl = String(this.templateForm.nama_template || '').trim();
+        var kodeKlas = String(this.templateForm.kode_klasifikasi || '').trim();
+        if (!kodeJenis || !namaTpl || !kodeKlas) {
+          if (store) store.notify('Kode Jenis, Nama Jenis Surat, dan Kode Klasifikasi wajib diisi.', 'warning');
+          return;
+        }
+        this.savingTemplate = true;
+        try {
+          var payload = Object.assign({}, this.templateForm, {
+            kode_jenis: kodeJenis, nama_template: namaTpl, kode_klasifikasi: kodeKlas,
+            request_id: genReqId('TPL')
+          });
+          var res = await window.callApi('system:saveTemplate', payload, { loadingText: 'Menyimpan TEMPLATE_SURAT...' });
+          if (res && res.success) {
+            if (store) store.notify(res.message || 'Template & klasifikasi surat berhasil disimpan.', 'success');
+            this.resetTemplateForm();
+            await this.loadTemplateRows();
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan template surat.', 'error');
+          }
+        } finally {
+          this.savingTemplate = false;
+        }
+      },
+
+      get filteredConfigItems() {
+        var q = String(this.configSearch || '').trim().toLowerCase();
+        if (!q) return this.configItems || [];
+        return (this.configItems || []).filter(function (it) {
+          return [it.key, it.value, it.keterangan].join(' ').toLowerCase().indexOf(q) !== -1;
+        });
+      },
+
+      loadConfigRows: function () {
+        var cfg = (this.$store && this.$store.app && this.$store.app.config && typeof this.$store.app.config === 'object') ? this.$store.app.config : getConfig();
+        var defaultMeta = {
+          DESA: { value: 'SELASARI', ket: 'Nama Desa' },
+          KODE_DESA: { value: '01.2006', ket: 'Kode Desa Pangandaran langsung' },
+          ALAMAT: { value: 'Jln. Raya Selasari No. 01 Kec. Parigi Kab. Pangandaran 46393', ket: 'Alamat Kantor Desa' },
+          KONTAK: { value: 'Email: pemdesselasari@gmail.com | Website: https://selasari.desa.id', ket: 'Kontak Resmi Desa' },
+          KABUPATEN: { value: 'PANGANDARAN', ket: 'Nama Kabupaten pada kop surat' },
+          KECAMATAN: { value: 'PARIGI', ket: 'Nama Kecamatan pada kop surat' },
+          LOGO_URL: { value: '', ket: 'URL logo resmi desa untuk kop surat' },
+          NAMA_KADES: { value: 'UDIN TUGASWARA, A.Md.', ket: 'Nama Kepala Desa' },
+          NAMA_SEKDES: { value: 'MUHAMAD YUSUP SIDIK', ket: 'Nama Sekretaris Desa' },
+          NAMA_KAUR_TUU: { value: 'ATIP RUSMAYADI', ket: 'Nama Kaur Tata Usaha & Umum' },
+          DRIVE_SHARING_MODE: { value: 'ANYONE_WITH_LINK', ket: 'Kebijakan berbagi berkas Google Drive' }
+        };
+        var mapObj = {};
+        Object.keys(defaultMeta).forEach(function (k) {
+          mapObj[k] = {
+            key: k,
+            value: (cfg[k] !== undefined && cfg[k] !== null && String(cfg[k]).trim() !== '') ? String(cfg[k]) : defaultMeta[k].value,
+            keterangan: defaultMeta[k].ket
+          };
+        });
+        Object.keys(cfg).forEach(function (k) {
+          var keyClean = String(k || '').trim();
+          if (!keyClean || keyClean === 'SCHEMA_VERSION') return;
+          if (!mapObj[keyClean]) {
+            mapObj[keyClean] = { key: keyClean, value: String(cfg[keyClean] || ''), keterangan: 'Parameter konfigurasi sistem' };
+          } else {
+            mapObj[keyClean].value = String(cfg[keyClean] || '');
+          }
+        });
+        this.configItems = Object.keys(mapObj).map(function (k) { return mapObj[k]; });
+      },
+
+      selectConfigItem: function (item) {
+        if (!item) return;
+        this.configForm = { key: item.key || '', value: item.value || '', keterangan: item.keterangan || '' };
+      },
+
+      saveConfigItem: async function () {
+        var store = this.$store.app;
+        var keyClean = String(this.configForm.key || '').trim().toUpperCase();
+        if (!keyClean) {
+          if (store) store.notify('KEY konfigurasi wajib diisi.', 'warning');
+          return;
+        }
+        this.savingConfig = true;
+        try {
+          var payload = {
+            key: keyClean, value: String(this.configForm.value || '').trim(),
+            keterangan: String(this.configForm.keterangan || '').trim(),
+            request_id: genReqId('CFG')
+          };
+          var res = await window.callApi('config:save', payload, { loadingText: 'Menyimpan konfigurasi CONFIG...' });
+          if (res && res.success) {
+            if (store) store.notify(res.message || 'Konfigurasi berhasil disimpan.', 'success');
+            if (store && store.config) store.config[keyClean] = payload.value;
+            this.loadConfigRows();
+            if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat();
+            if (store) await store.refreshAllData(true);
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan konfigurasi.', 'error');
+          }
+        } finally {
+          this.savingConfig = false;
+        }
+      }
+    };
+  };
+
+  document.addEventListener('alpine:init', function () {
+    if (window.Alpine && typeof window.Alpine.data === 'function') {
+      window.Alpine.data('adminMasterModule', window.adminMasterModule);
+    }
+  });
+})();
+</script>

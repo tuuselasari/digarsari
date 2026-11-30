@@ -1,0 +1,1206 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — fe.14_ModalsDomain.html (Layer 4: Domain Modals)              -->
+<!-- Mencakup:                                                                 -->
+<!-- 1. Modal Kelola & Verifikasi Bukti Pengiriman / Ekspedisi Surat Keluar    -->
+<!-- 2. Modal Lembar Disposisi Surat Masuk (Siap Cetak F4/A4)                  -->
+<!-- 3. Modal Surat Pengantar & Lembar Ekspedisi (F4 2 Lembar Portrait)        -->
+<!-- ========================================================================= -->
+
+<!-- ========================================================================= -->
+<!-- 1. MODAL KELOLA & VERIFIKASI BUKTI PENGIRIMAN SURAT KELUAR                -->
+<!-- ========================================================================= -->
+<div x-data="{
+  buktiModal: {
+    open: false,
+    doc: null,
+    submitting: false,
+    uploadFileObj: null,
+    form: {
+      jenis_dokumen: 'Surat Pengantar & Ekspedisi',
+      nama_penerima: '',
+      tgl_terima: new Date().toISOString().split('T')[0],
+      catatan: ''
+    },
+    verifNote: ''
+  },
+
+  _getStore() {
+    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+  },
+
+  _notify(msg, type) {
+    var store = this._getStore();
+    if (store && typeof store.notify === 'function') {
+      store.notify(msg, type || 'info');
+    }
+  },
+
+  _setLoading(flag, text) {
+    var store = this._getStore();
+    if (store && typeof store.setLoading === 'function') {
+      store.setLoading(Boolean(flag), text);
+    }
+  },
+
+  _refreshAll(silent) {
+    var store = this._getStore();
+    if (store && typeof store.refreshAllData === 'function') {
+      return store.refreshAllData(Boolean(silent));
+    }
+    return Promise.resolve();
+  },
+
+  _genReqId(prefix) {
+    if (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.generateRequestId === 'function') {
+      return window.DIGARSARI_UTILS.generateRequestId(prefix);
+    }
+    return (prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+  },
+
+  _extractDocMeta(doc) {
+    if (!doc) return {};
+    if (window.DIGARSARI_PROD && typeof window.DIGARSARI_PROD.parseMetadata === 'function') {
+      return window.DIGARSARI_PROD.parseMetadata(doc.metadata || doc.metadata_json || {});
+    }
+    return (doc.metadata && typeof doc.metadata === 'object') ? doc.metadata : {};
+  },
+
+  init() {
+    var self = this;
+
+    window.openBuktiTerimaModal = function (suratKeluarDoc) {
+      if (!suratKeluarDoc) return;
+      var meta = self._extractDocMeta(suratKeluarDoc);
+      var todayIso = new Date().toISOString().split('T')[0];
+      self.buktiModal = {
+        open: true,
+        doc: Object.assign({}, suratKeluarDoc, { metadata: meta }),
+        submitting: false,
+        uploadFileObj: null,
+        form: {
+          jenis_dokumen: meta.bukti_jenis || 'Surat Pengantar & Ekspedisi',
+          nama_penerima: meta.bukti_penerima || '',
+          tgl_terima: meta.bukti_tgl_terima || todayIso,
+          catatan: meta.bukti_catatan || ''
+        },
+        verifNote: meta.bukti_verif_note || ''
+      };
+      var inputEl = document.getElementById('modal-bukti-file-input');
+      if (inputEl) inputEl.value = '';
+    };
+
+    window.addEventListener('digarsari:open-modal-bukti-terima', function (e) {
+      if (e && e.detail && e.detail.doc) {
+        window.openBuktiTerimaModal(e.detail.doc);
+      }
+    });
+  },
+
+  handleBuktiFileChange(event) {
+    var files = event && event.target && event.target.files;
+    this.buktiModal.uploadFileObj = (files && files.length > 0) ? files[0] : null;
+  },
+
+  async submitBuktiPengiriman() {
+    var self = this;
+    var doc = this.buktiModal.doc;
+    if (!doc) return;
+    var existingMeta = this._extractDocMeta(doc);
+    if (!this.buktiModal.uploadFileObj && !existingMeta.bukti_file_id) {
+      this._notify('Pilih berkas foto/scan tanda terima terlebih dahulu.', 'warning');
+      return;
+    }
+
+    this.buktiModal.submitting = true;
+    try {
+      var payload = {
+        doc_id: doc.id,
+        jenis_dokumen: this.buktiModal.form.jenis_dokumen,
+        nama_penerima: this.buktiModal.form.nama_penerima,
+        tgl_terima: this.buktiModal.form.tgl_terima,
+        catatan: this.buktiModal.form.catatan,
+        request_id: this._genReqId('BKT')
+      };
+
+      if (this.buktiModal.uploadFileObj) {
+        this._setLoading(true, 'Mengompresi & mengunggah bukti pengiriman...');
+        if (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.compressImageFile === 'function') {
+          var compressed = await window.DIGARSARI_UTILS.compressImageFile(this.buktiModal.uploadFileObj, {
+            maxWidth: 1600,
+            maxHeight: 1600,
+            quality: 0.82
+          });
+          payload.file_base64 = compressed.base64;
+          payload.file_name = compressed.fileName;
+          payload.mime_type = compressed.mimeType;
+        } else {
+          var rawBase64 = await new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function (e) { resolve(e.target.result); };
+            reader.onerror = function () { reject(new Error('Gagal membaca berkas bukti.')); };
+            reader.readAsDataURL(self.buktiModal.uploadFileObj);
+          });
+          payload.file_base64 = rawBase64;
+          payload.file_name = this.buktiModal.uploadFileObj.name;
+          payload.mime_type = this.buktiModal.uploadFileObj.type || 'application/octet-stream';
+        }
+      }
+
+      var res = await callApi('bukti:upload', payload, { loadingText: 'Menyimpan bukti pengiriman...' });
+      if (res && res.success) {
+        this._notify(res.message || 'Bukti pengiriman berhasil disimpan.', 'success');
+        this.buktiModal.open = false;
+        await this._refreshAll(true);
+      } else {
+        this._notify((res && res.message) || 'Gagal mengunggah bukti.', 'error');
+      }
+    } catch (err) {
+      this._notify((err && err.message) || 'Terjadi kesalahan saat mengunggah bukti.', 'error');
+    } finally {
+      this.buktiModal.submitting = false;
+      this._setLoading(false);
+    }
+  },
+
+  async submitVerifikasiBukti(decision) {
+    var doc = this.buktiModal.doc;
+    if (!doc) return;
+    if (decision === 'REJECT' && !this.buktiModal.verifNote.trim()) {
+      this._notify('Tuliskan alasan penolakan pada kolom catatan verifikasi.', 'warning');
+      return;
+    }
+
+    this.buktiModal.submitting = true;
+    try {
+      var res = await callApi('bukti:verify', {
+        doc_id: doc.id,
+        decision: decision,
+        verif_note: this.buktiModal.verifNote.trim(),
+        request_id: this._genReqId('VRF')
+      }, { loadingText: 'Menyimpan keputusan verifikasi...' });
+
+      if (res && res.success) {
+        this._notify(res.message || 'Status verifikasi bukti diperbarui.', 'success');
+        this.buktiModal.open = false;
+        await this._refreshAll(true);
+      } else {
+        this._notify((res && res.message) || 'Gagal memverifikasi bukti.', 'error');
+      }
+    } finally {
+      this.buktiModal.submitting = false;
+    }
+  }
+}" @keydown.escape.window="if (buktiModal.open && !buktiModal.submitting) buktiModal.open = false">
+
+  <div x-show="buktiModal.open && buktiModal.doc" x-transition.opacity style="display: none;"
+    class="fixed inset-0 z-[9982] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div @click.away="!buktiModal.submitting && (buktiModal.open = false)"
+      class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+
+      <div class="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-black text-slate-900 dark:text-white">Bukti Pengiriman &amp; Ekspedisi Surat</h3>
+          <p class="text-xs text-slate-500 mt-0.5"
+            x-text="buktiModal.doc ? (buktiModal.doc.no_surat + ' • Tujuan: ' + buktiModal.doc.pihak) : ''"></p>
+        </div>
+        <button type="button" @click="buktiModal.open = false" class="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <!-- Status Verifikasi Saat Ini -->
+      <template x-if="buktiModal.doc && buktiModal.doc.metadata && buktiModal.doc.metadata.bukti_file_id">
+        <div
+          class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+          <div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+                  :class="{
+                    'bg-emerald-100 text-emerald-800': buktiModal.doc.metadata.bukti_status === 'TERKIRIM' || buktiModal.doc.metadata.bukti_status === 'DISETUJUI',
+                    'bg-amber-100 text-amber-800': !buktiModal.doc.metadata.bukti_status || buktiModal.doc.metadata.bukti_status === 'MENUNGGU_VERIFIKASI',
+                    'bg-rose-100 text-rose-800': buktiModal.doc.metadata.bukti_status === 'DITOLAK'
+                  }"
+                  x-text="buktiModal.doc.metadata.bukti_status || 'MENUNGGU_VERIFIKASI'"></span>
+            <p class="text-[11px] text-slate-500 mt-1"
+              x-text="'Diunggah oleh: ' + (buktiModal.doc.metadata.bukti_uploaded_by || '-') + ' (' + (buktiModal.doc.metadata.bukti_uploaded_at || '-') + ')'">
+            </p>
+          </div>
+          <button type="button"
+                  @click="window.openDocPreviewModal && window.openDocPreviewModal(buktiModal.doc.metadata.bukti_file_id, 'Bukti Terima: ' + buktiModal.doc.no_surat)"
+                  class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]">visibility</span>
+            <span>Lihat Bukti</span>
+          </button>
+        </div>
+      </template>
+
+      <!-- Form Unggah Bukti (Untuk Staf / Kaur / Kasi / Admin) -->
+      <div x-show="$store.app && $store.app.canMutate" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Nama Penerima di Instansi Tujuan</label>
+            <input type="text" x-model="buktiModal.form.nama_penerima" placeholder="Contoh: Staf Umum Kec. Parigi"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tanggal Diterima</label>
+            <input type="date" x-model="buktiModal.form.tgl_terima"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Catatan Pengiriman (Opsional)</label>
+          <input type="text" x-model="buktiModal.form.catatan" placeholder="Nomor resi atau keterangan penerima"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Foto / Scan Lembar Ekspedisi Bertanda Tangan</label>
+          <input id="modal-bukti-file-input"
+                 type="file"
+                 accept="image/jpeg,image/png,image/webp,application/pdf"
+                 @change="handleBuktiFileChange($event)"
+                 class="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-bold">
+        </div>
+
+        <div class="flex justify-end">
+          <button type="button"
+                  :disabled="buktiModal.submitting"
+                  @click="submitBuktiPengiriman()"
+                  class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer">
+            Unggah &amp; Ajukan Verifikasi
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Verifikasi Pimpinan (Khusus Kades / Sekdes / Admin) -->
+      <div
+        x-show="$store.app && $store.app.canVerifyBukti && buktiModal.doc && buktiModal.doc.metadata && buktiModal.doc.metadata.bukti_file_id"
+        class="pt-4 border-t border-slate-200 dark:border-slate-700 space-y-3">
+        <p class="text-xs font-black uppercase text-indigo-600">Panel Verifikasi Pimpinan</p>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Catatan Verifikasi / Alasan Penolakan</label>
+          <input type="text" x-model="buktiModal.verifNote" placeholder="Wajib diisi jika menolak bukti pengiriman..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button"
+                  :disabled="buktiModal.submitting"
+                  @click="submitVerifikasiBukti('REJECT')"
+                  class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer">
+            Tolak Bukti
+          </button>
+          <button type="button"
+                  :disabled="buktiModal.submitting"
+                  @click="submitVerifikasiBukti('APPROVE')"
+                  class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer">
+            Setujui (Sah Terkirim)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 2. MODAL LEMBAR DISPOSISI SURAT MASUK (SIAP CETAK)                        -->
+<!-- ========================================================================= -->
+<div id="modal-lembar-disposisi"
+     x-data="{
+       open: false,
+       doc: {},
+       init() {
+         var self = this;
+         window.openDisposisiModal = function (rec) {
+           self.doc = rec || {};
+           self.open = true;
+           setTimeout(function () {
+             if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat();
+           }, 30);
+         };
+         window.addEventListener('digarsari:open-disposisi', function (e) {
+           if (e && e.detail) window.openDisposisiModal(e.detail);
+         });
+       },
+       close() {
+         this.open = false;
+       },
+       get meta() {
+         if (window.DIGARSARI_UTILS && window.DIGARSARI_UTILS.parseMetadata) {
+           return window.DIGARSARI_UTILS.parseMetadata(this.doc.metadata || this.doc.metadata_json || {});
+         }
+         return (this.doc && typeof this.doc.metadata === 'object' && this.doc.metadata) || {};
+       },
+       get disp() {
+         var raw = this.meta.disposisi;
+         if (typeof raw === 'string') {
+           try { raw = JSON.parse(raw); } catch (e) { raw = {}; }
+         }
+         return (raw && typeof raw === 'object') ? raw : {};
+       },
+       get kepadaText() {
+         var list = Array.isArray(this.disp.kepada) ? this.disp.kepada.filter(Boolean) : [];
+         var extra = String(this.meta.disposisi_ke || this.meta.diteruskan_ke || '').trim();
+         if (extra) {
+           extra.split(/[,;\n]+/).forEach(function (nm) {
+             var clean = nm.trim();
+             if (clean && list.indexOf(clean) === -1) list.push(clean);
+           });
+         }
+         return list.length ? list.join(', ') : '......................................................';
+       },
+       printDisposisi() {
+         if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat();
+         if (typeof window.executeSafePrint === 'function') {
+           window.executeSafePrint('print-mode-disposisi');
+         } else {
+           window.print();
+         }
+       }
+     }"
+     @keydown.escape.window="if (open) close()">
+
+  <div x-show="open"
+       x-transition.opacity
+       style="display: none;"
+       class="fixed inset-0 z-[9985] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+
+    <div @click.away="close()"
+         class="bg-slate-100 dark:bg-slate-950 rounded-3xl w-full max-w-[230mm] max-h-[92vh] flex flex-col shadow-2xl border border-slate-300 dark:border-slate-700 overflow-hidden">
+
+      <div class="no-print px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-xl text-amber-400">assignment_turned_in</span>
+          <div>
+            <h3 class="text-sm sm:text-base font-black">Lembar Disposisi Surat Masuk</h3>
+            <p class="text-[11px] text-slate-300">Pratinjau &amp; cetak lembar disposisi pimpinan</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button"
+                  @click="printDisposisi()"
+                  class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer">
+            <span class="material-symbols-outlined text-sm">print</span>
+            <span>Cetak Disposisi</span>
+          </button>
+          <button type="button"
+                  @click="close()"
+                  class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer">
+            <span class="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-3 sm:p-5">
+        <div class="print-f4-page disposisi-sheet-page bg-white mx-auto border border-slate-300 shadow-md"
+             style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.4in 0.55in; max-width: 215.9mm; color: #000;">
+          <div class="kop-surat-placeholder"></div>
+
+          <div style="text-align: center; font-weight: bold; font-size: 12pt; text-decoration: underline; margin: 10px 0 14px 0;">
+            LEMBAR DISPOSISI
+          </div>
+
+          <table style="width: 100%; border-collapse: collapse; border: 1px solid #000; font-size: 10.5pt;">
+            <tr>
+              <td style="border: 1px solid #000; padding: 6px 8px; width: 28%;">Nomor Agenda / Urut</td>
+              <td style="border: 1px solid #000; padding: 6px 8px; width: 22%;" x-text="doc.no_urut || '-'"></td>
+              <td style="border: 1px solid #000; padding: 6px 8px; width: 24%;">Sifat</td>
+              <td style="border: 1px solid #000; padding: 6px 8px; width: 26%;" x-text="disp.sifat || doc.kategori || 'Biasa'"></td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid #000; padding: 6px 8px;">Tanggal Diterima</td>
+              <td style="border: 1px solid #000; padding: 6px 8px;" x-text="window.DIGARSARI_UTILS.formatDateIndoLong(doc.tgl_utama)"></td>
+              <td style="border: 1px solid #000; padding: 6px 8px;">Tanggal Surat</td>
+              <td style="border: 1px solid #000; padding: 6px 8px;" x-text="window.DIGARSARI_UTILS.formatDateIndoLong(doc.tgl_surat || doc.tgl_utama)"></td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid #000; padding: 6px 8px;">Nomor Surat</td>
+              <td colspan="3" style="border: 1px solid #000; padding: 6px 8px; font-weight: bold;" x-text="doc.no_surat || '-'"></td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid #000; padding: 6px 8px;">Asal / Pengirim</td>
+              <td colspan="3" style="border: 1px solid #000; padding: 6px 8px;" x-text="doc.pihak || '-'"></td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid #000; padding: 6px 8px; vertical-align: top;">Perihal / Ringkasan</td>
+              <td colspan="3" style="border: 1px solid #000; padding: 6px 8px; vertical-align: top;" x-text="doc.ringkasan || '-'"></td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid #000; padding: 8px; vertical-align: top;">
+                <strong>Diteruskan Kepada :</strong>
+              </td>
+              <td colspan="3" style="border: 1px solid #000; padding: 8px; vertical-align: top;">
+                <div style="font-weight: bold; margin-bottom: 6px;" x-text="kepadaText"></div>
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; font-size: 10pt;">
+                  <span><strong x-text="disp.tanggapan ? '[X]' : '[ ]'"></strong> Tanggapan / Saran</span>
+                  <span><strong x-text="disp.proses ? '[X]' : '[ ]'"></strong> Proses Tindak Lanjut</span>
+                  <span><strong x-text="disp.koordinasi ? '[X]' : '[ ]'"></strong> Koordinasi</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td style="border: 1px solid #000; padding: 8px; vertical-align: top; height: 95px;">
+                <strong>Catatan Disposisi :</strong>
+              </td>
+              <td colspan="3" style="border: 1px solid #000; padding: 8px; vertical-align: top; white-space: pre-line;"
+                  x-text="disp.catatan || doc.ket || ''"></td>
+            </tr>
+          </table>
+
+          <table style="width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 10.5pt; page-break-inside: avoid;">
+            <tr>
+              <td style="width: 55%;"></td>
+              <td style="width: 45%; text-align: center;">
+                <p>Selasari, <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(new Date())"></span></p>
+                <p>Kepala Desa Selasari,</p>
+                <div style="height: 1.6cm;"></div>
+                <p style="font-weight: bold; text-decoration: underline;"
+                   x-text="($store.app && $store.app.config && $store.app.config.NAMA_KADES) || 'UDIN TUGASWARA, A.Md.'"></p>
+              </td>
+            </tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 3. MODAL: SURAT PENGANTAR & LEMBAR EKSPEDISI (F4 2 LEMBAR POPUP)          -->
+<!-- ========================================================================= -->
+<div id="modal-pengantar-ekspedisi"
+     x-data="{
+       open: false,
+       selectedSkId: '',
+       _hasTriggeredLoad: false,
+       tglSurat: '',
+       tujuanBaris1: '',
+       tujuanBaris2: '',
+       kodeKlasifikasi: 'AR.03.01.01',
+       nomorSurat: '',
+       pengantarRowHeight: 42,
+       pengantarRows: [
+         {
+           naskah: '',
+           banyaknya: '1 (satu) berkas',
+           keterangan: 'Disampaikan dengan hormat untuk diketahui dan dipergunakan sebagaimana mestinya.'
+         }
+       ],
+       eksNoDok: '',
+       eksTgl: '',
+       eksHal: '',
+       eksTglTtd: '',
+       ekspedisiRowHeight: 44,
+       ekspedisiRows: [
+         { tujuan: '', penerima: '' }
+       ],
+       init() {
+         var self = this;
+         window.openPengantarModal = function (skIdOrObj) {
+           self.openModal(skIdOrObj);
+         };
+         window.printPengantarFromEkspedisiRow = function (skIdOrObj) {
+           self.openModal(skIdOrObj);
+         };
+         window.addEventListener('digarsari:open-pengantar-from-sk', function (e) {
+           var target = e && e.detail ? (e.detail.doc || e.detail.skId) : null;
+           self.openModal(target);
+         });
+         window.addEventListener('digarsari:data-refreshed', function () {
+           if (self.open && self.selectedSkId) {
+             self.applySuratKeluar();
+           }
+         });
+       },
+       openModal(skIdOrObj) {
+         this.open = true;
+         this.ensureDataLoaded();
+         if (skIdOrObj && typeof skIdOrObj === 'object') {
+           var extract = window.DIGARSARI_UTILS && window.DIGARSARI_UTILS.extractDocField;
+           var objId = String((extract ? extract(skIdOrObj, ['id', 'rowIndex', 'uuid']) : skIdOrObj.id) || '');
+           if (objId) this.selectedSkId = objId;
+           this.applySuratKeluar(skIdOrObj);
+         } else if (skIdOrObj) {
+           this.selectedSkId = String(skIdOrObj);
+           this.applySuratKeluar();
+         }
+         var self = this;
+         setTimeout(function () {
+           if (window.DIGARSARI_PROD && window.DIGARSARI_PROD.renderAllKopSurat) {
+             window.DIGARSARI_PROD.renderAllKopSurat(window.DIGARSARI_PROD.getConfig());
+           } else if (typeof window.renderAllKopSurat === 'function') {
+             window.renderAllKopSurat();
+           }
+         }, 40);
+       },
+       closeModal() {
+         this.open = false;
+       },
+       cfg() {
+         var c = (window.DIGARSARI_PROD ? window.DIGARSARI_PROD.getConfig() : ($store.app.config || {}));
+         for (var i = 0; i < arguments.length; i++) {
+           var key = arguments[i];
+           if (c[key] !== undefined && c[key] !== null && String(c[key]).trim() !== '') {
+             return c[key];
+           }
+         }
+         return '';
+       },
+       ensureDataLoaded() {
+         if (this.availableSuratKeluar.length > 0 || this._hasTriggeredLoad) return;
+         this._hasTriggeredLoad = true;
+         this.reloadSuratKeluar();
+       },
+       reloadSuratKeluar() {
+         if ($store.app && typeof $store.app.refreshAllData === 'function') {
+           $store.app.refreshAllData();
+         }
+       },
+       get availableSuratKeluar() {
+         if (!$store.app) return [];
+         if (Array.isArray($store.app.suratKeluarList)) return $store.app.suratKeluarList;
+         if (Array.isArray($store.app.agendaList)) {
+           return $store.app.agendaList.filter(function (d) { return String((d && (d.type || d.tipe)) || '').toUpperCase() === 'KELUAR'; });
+         }
+         return [];
+       },
+       get normalizedSuratKeluar() {
+         var list = this.availableSuratKeluar || [];
+         var result = [];
+         var extract = window.DIGARSARI_UTILS && window.DIGARSARI_UTILS.extractDocField;
+         for (var i = 0; i < list.length; i++) {
+           var sk = list[i];
+           var id = String((extract ? extract(sk, ['id', 'rowIndex', 'uuid']) : sk.id) || i);
+           var nomor = (extract ? extract(sk, ['noSurat', 'nomorSurat', 'nomor', 'noAgenda']) : (sk.no_surat || sk.nomor)) || 'Tanpa Nomor';
+           var perihal = (extract ? extract(sk, ['perihal', 'hal', 'judul', 'uraian', 'ringkasan']) : sk.perihal) || 'Tanpa Perihal';
+           var tujuan = extract ? extract(sk, ['pihak', 'tujuan', 'tujuanSurat', 'kepada', 'penerima']) : (sk.pihak || sk.tujuan || '');
+           result.push({
+             id: id,
+             label: nomor + ' — ' + perihal + (tujuan ? ' (' + tujuan + ')' : ''),
+             raw: sk
+           });
+         }
+         return result;
+       },
+       get selectedSk() {
+         if (!this.selectedSkId) return null;
+         var list = this.normalizedSuratKeluar;
+         for (var i = 0; i < list.length; i++) {
+           if (list[i].id === String(this.selectedSkId)) return list[i].raw;
+         }
+         return null;
+       },
+       applySuratKeluar(overrideSk) {
+         var sk = overrideSk || this.selectedSk;
+         if (!sk) return;
+         var prod = window.DIGARSARI_PROD || {};
+         var utils = window.DIGARSARI_UTILS || {};
+         var extract = utils.extractDocField || function (d, keys) {
+           for (var k = 0; k < keys.length; k++) { if (d[keys[k]]) return String(d[keys[k]]); }
+           return '';
+         };
+         var nomor = extract(sk, ['noSurat', 'nomorSurat', 'nomor', 'noAgenda']);
+         var rawTgl = extract(sk, ['tglSurat', 'tglUtama', 'tanggalSurat', 'tanggal', 'date']);
+         var rawTujuan = extract(sk, ['pihak', 'tujuan', 'tujuanSurat', 'kepada', 'penerima', 'penerimaSurat', 'instansiTujuan', 'alamatTujuan', 'ditujukanKepada']);
+         var rawCq = extract(sk, ['cq', 'melalui', 'up', 'tembusan', 'tujuan2', 'tujuanBaris2', 'subTujuan', 'kepadaCq', 'perantara', 'diteruskanKepada']);
+         var perihal = extract(sk, ['perihal', 'hal', 'judul', 'uraian', 'ringkasan']);
+         var lampiran = extract(sk, ['lampiran', 'banyaknya', 'jumlah']);
+         var rawKode = (sk && (sk.kode_klasifikasi || (sk.metadata && sk.metadata.kode_klasifikasi))) || '';
+         if (!rawKode && nomor) {
+           var mKode = String(nomor).match(/(?:^|\/)(TU\.\d+(?:\.\d+)?|AR\.\d+(?:\.\d+)*|MD\.\d+(?:\.\d+)*|RT\.\d+(?:\.\d+)?|KP\.\d+(?:\.\d+)?|KU\.\d+(?:\.\d+)?|HM\.\d+(?:\.\d+)?|100\.\d+|400\.\d+|TND\.\d+|PDTT\.\d+)(?:\/|$)/i);
+           if (mKode) rawKode = mKode[1].toUpperCase();
+         }
+         var cleanKode = String(rawKode || 'AR.03.01.01').trim().toUpperCase() || 'AR.03.01.01';
+         var kodeDesa = String(this.cfg('KODE_DESA') || '01.2006').trim() || '01.2006';
+         var yrMatch = String(rawTgl || '').match(/(\d{4})/);
+         var tahun = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
+         var cleanUrut = String((sk && sk.no_urut) || nomor || '001').replace(/[^0-9]/g, '');
+         var urut3 = ('00' + (parseInt(cleanUrut || '1', 10) || 1)).slice(-3);
+         var nomorPengantarStandar = cleanKode + '/' + urut3 + '/' + kodeDesa + '/' + tahun;
+         var formattedTgl = (rawTgl && utils.formatDateIndoLong) ? utils.formatDateIndoLong(rawTgl) : rawTgl;
+         var parsedDest = prod.splitRecipientLines ? prod.splitRecipientLines(rawTujuan, rawCq) : { utama: rawTujuan, jalur: rawCq };
+         var tujuanGabungan = parsedDest.jalur ? (parsedDest.utama + ' ' + parsedDest.jalur) : parsedDest.utama;
+         this.kodeKlasifikasi = cleanKode;
+         this.nomorSurat = nomorPengantarStandar;
+         this.tglSurat = formattedTgl;
+         this.tujuanBaris1 = parsedDest.utama;
+         this.tujuanBaris2 = parsedDest.jalur;
+         this.pengantarRows = [
+           {
+             naskah: perihal || ('Surat Keluar Ref. ' + (nomor || nomorPengantarStandar)),
+             banyaknya: lampiran || '1 (satu) berkas',
+             keterangan: 'Disampaikan dengan hormat untuk diketahui dan dipergunakan sebagaimana mestinya.'
+           }
+         ];
+         this.eksNoDok = nomor || nomorPengantarStandar;
+         this.eksTgl = formattedTgl;
+         this.eksHal = perihal;
+         this.eksTglTtd = formattedTgl;
+         this.ekspedisiRows = [
+           { tujuan: tujuanGabungan, penerima: '' }
+         ];
+       },
+       get verifInfo() {
+         var sk = this.selectedSk;
+         var prod = window.DIGARSARI_PROD || {};
+         var utils = window.DIGARSARI_UTILS || {};
+         var extract = utils.extractDocField || function () { return ''; };
+         var meta = (sk && sk.metadata && typeof sk.metadata === 'object') ? sk.metadata : {};
+         var buktiFileId = sk ? (meta.bukti_file_id || extract(sk, ['buktiFileId', 'buktiUrl', 'buktiTerimaUrl', 'fileBuktiUrl', 'linkBukti'])) : '';
+         var buktiUrl = sk ? (extract(sk, ['buktiUrl', 'buktiTerimaUrl', 'fileBuktiUrl', 'linkBukti']) || (buktiFileId ? 'https://drive.google.com/file/d/' + buktiFileId + '/view' : '')) : '';
+         var verifStatus = sk && prod.getBuktiStatusState ? prod.getBuktiStatusState(meta).toUpperCase() : String(meta.bukti_status || '').toUpperCase();
+         var verifBy = sk ? (meta.bukti_verified_by || extract(sk, ['buktiVerifiedBy', 'verifBuktiBy', 'diverifikasiOleh'])) : '';
+         var buktiPenerima = sk ? (meta.bukti_penerima || extract(sk, ['buktiPenerima', 'namaPenerima'])) : '';
+         if (!sk) {
+           return {
+             hasFile: false,
+             fileUrl: '',
+             canVerify: false,
+             badgeText: 'Pilih Surat Keluar',
+             badgeClass: 'bg-slate-100 text-slate-600',
+             iconBoxClass: 'bg-slate-100 text-slate-500',
+             detail: 'Pilih nomor Surat Keluar di atas untuk mengisi Surat Pengantar, Lembar Ekspedisi, dan status bukti pengiriman.'
+           };
+         }
+         if (verifStatus === 'TERKIRIM' || verifStatus === 'TERVERIFIKASI' || verifStatus === 'VERIFIED' || verifStatus === 'DISETUJUI') {
+           return {
+             hasFile: Boolean(buktiUrl),
+             fileUrl: buktiUrl,
+             canVerify: false,
+             badgeText: 'Terverifikasi Terkirim',
+             badgeClass: 'bg-emerald-100 text-emerald-700',
+             iconBoxClass: 'bg-emerald-100 text-emerald-600',
+             detail: 'Bukti tanda terima telah diverifikasi' + (verifBy ? ' oleh ' + verifBy : '') + (buktiPenerima ? ' • Penerima: ' + buktiPenerima : '') + '.'
+           };
+         }
+         if (verifStatus === 'DITOLAK' || verifStatus === 'REJECTED') {
+           return {
+             hasFile: Boolean(buktiUrl),
+             fileUrl: buktiUrl,
+             canVerify: true,
+             badgeText: 'Bukti Ditolak',
+             badgeClass: 'bg-rose-100 text-rose-700',
+             iconBoxClass: 'bg-rose-100 text-rose-600',
+             detail: 'Bukti pengiriman ditolak' + (meta.bukti_catatan ? ': ' + meta.bukti_catatan : '. Silakan unggah ulang bukti yang valid.')
+           };
+         }
+         if (buktiUrl || verifStatus === 'MENUNGGU_VERIFIKASI') {
+           return {
+             hasFile: Boolean(buktiUrl),
+             fileUrl: buktiUrl,
+             canVerify: true,
+             badgeText: 'Menunggu Verifikasi Pimpinan',
+             badgeClass: 'bg-amber-100 text-amber-700',
+             iconBoxClass: 'bg-amber-100 text-amber-600',
+             detail: 'Berkas bukti pengiriman sudah diunggah dan menunggu verifikasi dari Sekdes, Kades, atau Admin.'
+           };
+         }
+         return {
+           hasFile: false,
+           fileUrl: '',
+           canVerify: false,
+           badgeText: 'Belum Ada Bukti',
+           badgeClass: 'bg-slate-100 text-slate-700',
+           iconBoxClass: 'bg-slate-100 text-slate-500',
+           detail: 'Semua pengguna dapat mengunggah scan/foto bukti tanda terima untuk diverifikasi oleh Sekdes, Kades, atau Admin.'
+         };
+       },
+       get canApproveBukti() {
+         return Boolean($store.app && $store.app.canVerifyBukti);
+       },
+       openBuktiModal(modeHint) {
+         if (!this.selectedSk) {
+           if ($store.app && typeof $store.app.notify === 'function') {
+             $store.app.notify('Pilih Surat Keluar terlebih dahulu untuk mengelola bukti pengiriman.', 'warning');
+           }
+           return;
+         }
+         if (typeof window.openBuktiTerimaModal === 'function') {
+           window.openBuktiTerimaModal(this.selectedSk, modeHint || '');
+         } else {
+           window.dispatchEvent(new CustomEvent('digarsari:open-modal-bukti-terima', { detail: { doc: this.selectedSk, mode: modeHint || '' } }));
+         }
+       },
+       addPengantarRow() {
+         this.pengantarRows.push({ naskah: '', banyaknya: '', keterangan: '' });
+       },
+       removePengantarRow() {
+         if (this.pengantarRows.length > 1) this.pengantarRows.pop();
+       },
+       adjustPengantarRowHeight(delta) {
+         this.pengantarRowHeight = Math.max(24, Math.min(180, this.pengantarRowHeight + delta));
+       },
+       addEkspedisiRow() {
+         this.ekspedisiRows.push({ tujuan: '', penerima: '' });
+       },
+       removeEkspedisiRow() {
+         if (this.ekspedisiRows.length > 1) this.ekspedisiRows.pop();
+       },
+       adjustEkspedisiRowHeight(delta) {
+         this.ekspedisiRowHeight = Math.max(26, Math.min(180, this.ekspedisiRowHeight + delta));
+       },
+       autoFitEl(el) {
+         if (window.DIGARSARI_PROD && window.DIGARSARI_PROD.autoFitTextarea) {
+           window.DIGARSARI_PROD.autoFitTextarea(el);
+         } else if (el) {
+           el.style.height = 'auto';
+           el.style.height = el.scrollHeight + 'px';
+         }
+       },
+       printModalPengantar() {
+         if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat();
+         if (window.DIGARSARI_PROD && typeof window.DIGARSARI_PROD.executeSafePrint === 'function') {
+           window.DIGARSARI_PROD.executeSafePrint('print-mode-pengantar');
+         } else if (typeof window.executeSafePrint === 'function') {
+           window.executeSafePrint('print-mode-pengantar');
+         } else {
+           window.print();
+         }
+       }
+     }"
+     @keydown.escape.window="if (open) closeModal()">
+
+  <div x-show="open"
+       x-transition.opacity
+       style="display: none;"
+       class="fixed inset-0 z-[9980] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+
+    <div @click.away="closeModal()"
+         class="pengantar-modal-dialog bg-slate-100 dark:bg-slate-950 rounded-3xl w-full max-w-[235mm] max-h-[94vh] flex flex-col shadow-2xl border border-slate-300 dark:border-slate-700 overflow-hidden">
+
+      <!-- HEADER POPUP MODAL (TIDAK IKUT TERCETAK) -->
+      <div class="no-print px-5 py-3.5 bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 text-white flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-xl">forward_to_inbox</span>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-black tracking-tight truncate">
+              Surat Pengantar &amp; Lembar Ekspedisi (F4 2 Lembar)
+            </h3>
+            <p class="text-[11px] text-indigo-200 truncate">
+              Sunting langsung pada lembar pratinjau lalu cetak ke ukuran F4 Portrait
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button"
+                  @click="printModalPengantar()"
+                  class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+            <span class="material-symbols-outlined text-sm">print</span>
+            <span>Cetak F4 (2 Lembar)</span>
+          </button>
+          <button type="button"
+                  @click="closeModal()"
+                  title="Tutup (Esc)"
+                  class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition">
+            <span class="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- AREA SCROLL ISI POPUP -->
+      <div class="pengantar-modal-body flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+
+        <!-- TOOLBAR KONTROL & STATUS VERIFIKASI (TIDAK IKUT TERCETAK) -->
+        <div class="no-print max-w-[215.9mm] mx-auto space-y-2.5">
+
+          <!-- Baris 1: Pilih Surat Keluar -->
+          <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div class="flex items-center gap-2 flex-1 min-w-[240px]">
+              <span class="material-symbols-outlined text-blue-600 text-lg flex-shrink-0">outgoing_mail</span>
+              <select x-model="selectedSkId"
+                      @change="applySuratKeluar()"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="" x-text="normalizedSuratKeluar.length ? '-- Pilih Surat Keluar (' + normalizedSuratKeluar.length + ' dokumen) --' : '-- Memuat / Belum Ada Data Surat Keluar --'"></option>
+                <template x-for="opt in normalizedSuratKeluar" :key="opt.id">
+                  <option :value="opt.id" x-text="opt.label"></option>
+                </template>
+              </select>
+              <button type="button"
+                      @click="reloadSuratKeluar()"
+                      title="Muat Ulang Daftar Surat Keluar"
+                      class="p-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-600 dark:text-slate-300 flex-shrink-0 transition-all">
+                <span class="material-symbols-outlined text-base">refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Baris 2: Status Pengiriman & Verifikasi Bukti -->
+          <div id="pengantar-verification-bar"
+               class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-3 flex-1 min-w-[240px]">
+              <div id="pengantar-verif-icon-box" :class="verifInfo.iconBoxClass"
+                   class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0">
+                <span id="pengantar-verif-icon" class="material-symbols-outlined text-lg">pending_actions</span>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-bold text-slate-800 dark:text-slate-100">Status Pengiriman:</span>
+                  <span id="pengantar-verif-badge"
+                        :class="verifInfo.badgeClass"
+                        class="px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                        x-text="verifInfo.badgeText"></span>
+                </div>
+                <p id="pengantar-verif-detail" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5"
+                   x-text="verifInfo.detail"></p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <a id="btn-lihat-bukti-terima" x-show="verifInfo.hasFile" :href="verifInfo.fileUrl || '#'" target="_blank"
+                 class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl font-bold flex items-center gap-1.5 transition-all">
+                <span class="material-symbols-outlined text-sm">visibility</span>
+                Lihat Berkas
+              </a>
+              <button type="button"
+                      id="btn-verifikasi-pimpinan"
+                      x-show="verifInfo.canVerify && canApproveBukti"
+                      @click="openBuktiModal('VERIFY')"
+                      class="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all">
+                <span class="material-symbols-outlined text-sm">fact_check</span>
+                Verifikasi Pimpinan
+              </button>
+              <button type="button"
+                      id="btn-upload-bukti-terima"
+                      @click="openBuktiModal('UPLOAD')"
+                      class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-all">
+                <span class="material-symbols-outlined text-sm">upload_file</span>
+                <span x-text="verifInfo.hasFile ? 'Perbarui Bukti' : 'Unggah Bukti'"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Baris 3: Editor Baris & Tinggi Tabel -->
+          <div class="doc-editor-toolbar bg-white dark:bg-slate-900 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs flex items-center justify-between gap-2 flex-wrap text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1">
+                <span class="material-symbols-outlined text-sm text-blue-600">description</span>
+                Baris Pengantar:
+              </span>
+              <button type="button" @click="addPengantarRow()" class="px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold flex items-center gap-0.5 shadow-2xs">
+                <span class="material-symbols-outlined text-sm">add</span> Baris
+              </button>
+              <button type="button" @click="removePengantarRow()" class="px-2 py-1 bg-white hover:bg-red-50 text-red-600 border border-slate-300 rounded-lg font-semibold flex items-center gap-0.5 shadow-2xs">
+                <span class="material-symbols-outlined text-sm">remove</span> Baris
+              </button>
+              <button type="button" @click="adjustPengantarRowHeight(10)" class="px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold shadow-2xs">+Tinggi</button>
+              <button type="button" @click="adjustPengantarRowHeight(-10)" class="px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold shadow-2xs">-Tinggi</button>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1">
+                <span class="material-symbols-outlined text-sm text-emerald-600">local_shipping</span>
+                Baris Ekspedisi:
+              </span>
+              <button type="button" @click="addEkspedisiRow()" class="px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold flex items-center gap-0.5 shadow-2xs">
+                <span class="material-symbols-outlined text-sm">add</span> Baris
+              </button>
+              <button type="button" @click="removeEkspedisiRow()" class="px-2 py-1 bg-white hover:bg-red-50 text-red-600 border border-slate-300 rounded-lg font-semibold flex items-center gap-0.5 shadow-2xs">
+                <span class="material-symbols-outlined text-sm">remove</span> Baris
+              </button>
+              <button type="button" @click="adjustEkspedisiRowHeight(8)" class="px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold shadow-2xs">+Tinggi</button>
+              <button type="button" @click="adjustEkspedisiRowHeight(-8)" class="px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold shadow-2xs">-Tinggi</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PRATINJAU KERTAS F4 (2 LEMBAR) -->
+        <div class="preview-scroll-container w-full overflow-x-auto pb-4 space-y-6">
+
+          <!-- LEMBAR 1 : SURAT PENGANTAR -->
+          <article
+            class="print-f4-page pengantar-sheet-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] min-h-[330.2mm] mx-auto flex flex-col justify-between overflow-hidden"
+            style="font-family: Arial, sans-serif; font-size: 12pt; padding: 0.35in 0.55in 0.4in 0.65in; box-sizing: border-box; color: #000;">
+            <div class="space-y-3">
+              <!-- Kop Surat Resmi -->
+              <div class="kop-surat-placeholder"></div>
+
+              <!-- Tanggal Surat -->
+              <div style="text-align: right; font-size: 12pt; color: #000; margin-top: 4px; padding-right: 0;">
+                <span x-text="(cfg('DESA', 'NAMA_DESA') || 'Selasari') + ','"></span>
+                <input type="text"
+                       id="pengantar-tgl"
+                       x-model="tglSurat"
+                       placeholder="Tanggal Surat"
+                       style="font-family: Arial, sans-serif; font-size: 12pt; border: none; background: transparent; width: 155px; text-align: left;">
+              </div>
+
+              <!-- Blok Tujuan Surat -->
+              <div style="font-size: 12pt; color: #000; line-height: 1.3;" class="space-y-1">
+                <div>Yth.</div>
+                <div style="padding-left: 21px;">
+                  <input type="text"
+                         id="pengantar-tujuan-baris1"
+                         x-model="tujuanBaris1"
+                         placeholder="Tujuan Surat"
+                         class="w-full bg-transparent border-none focus:outline-none font-medium"
+                         style="font-family: Arial, sans-serif; font-size: 12pt;">
+                </div>
+                <div style="padding-left: 21px;" id="pengantar-tujuan-baris2-container"
+                     x-show="tujuanBaris2 && tujuanBaris2.trim() !== ''">
+                  <input type="text"
+                         id="pengantar-tujuan-baris2"
+                         x-model="tujuanBaris2"
+                         placeholder="c.q. / melalui ..."
+                         class="w-full bg-transparent border-none focus:outline-none"
+                         style="font-family: Arial, sans-serif; font-size: 12pt;">
+                </div>
+                <div style="padding-left: 0;">di</div>
+                <div style="padding-left: 21px;">Tempat</div>
+              </div>
+
+              <!-- Judul & Nomor Surat Pengantar -->
+              <div style="text-align: center; padding-top: 6px; padding-bottom: 6px; width: 100%;">
+                <div
+                  style="font-size: 12pt; font-weight: bold; text-decoration: underline; text-transform: uppercase; color: #000; margin-bottom: 2px; display: inline-block;">
+                  SURAT PENGANTAR
+                </div>
+                <div
+                  style="font-size: 12pt; color: #000; width: 100%; display: flex; justify-content: center; align-items: center; margin-top: 1px;">
+                  <span style="font-weight: normal; margin-right: 4px; display: inline-block;">Nomor:</span>
+                  <input type="text"
+                         id="pengantar-nomor"
+                         x-model="nomorSurat"
+                         :placeholder="'Kode/Urut/' + (cfg('KODE_DESA') || '01.2006') + '/Tahun'"
+                         style="font-family: Arial, sans-serif; font-size: 12pt; border: none; background: transparent; width: 250px; text-align: left;">
+                </div>
+              </div>
+
+              <!-- Tabel Naskah Dinas / Barang yang Dikirimkan -->
+              <table
+                style="width: 100%; border-collapse: collapse; border: 1px solid #000; font-size: 12pt; color: #000; font-family: Arial, sans-serif; table-layout: fixed;">
+                <thead>
+                  <tr style="background-color: #fff; text-align: center; font-weight: normal;">
+                    <th style="border: 1px solid #000; padding: 6px; width: 8%; font-weight: normal;">No.</th>
+                    <th style="border: 1px solid #000; padding: 6px; width: 47%; font-weight: normal;">Naskah Dinas/Barang
+                      yang Dikirimkan</th>
+                    <th style="border: 1px solid #000; padding: 6px; width: 15%; font-weight: normal;">Banyaknya</th>
+                    <th style="border: 1px solid #000; padding: 6px; width: 30%; font-weight: normal;">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="pengantar-table-body">
+                  <template x-for="(row, idx) in pengantarRows" :key="idx">
+                    <tr :style="'height:' + pengantarRowHeight + 'px;'">
+                      <td style="border: 1px solid #000; padding: 6px; text-align: center; vertical-align: top;"
+                          x-text="idx + 1 + '.'"></td>
+                      <td style="border: 1px solid #000; padding: 6px; vertical-align: top;">
+                        <textarea x-model="row.naskah"
+                                  rows="2"
+                                  @input="autoFitEl($event.target)"
+                                  placeholder="Uraian naskah dinas / barang..."
+                                  class="w-full bg-transparent border-none resize-none focus:outline-none overflow-hidden"
+                                  style="font-family: Arial, sans-serif; font-size: 12pt; line-height: 1.3; color: #000;"></textarea>
+                      </td>
+                      <td style="border: 1px solid #000; padding: 6px; text-align: center; vertical-align: top;">
+                        <textarea x-model="row.banyaknya"
+                                  rows="2"
+                                  @input="autoFitEl($event.target)"
+                                  placeholder="1 berkas"
+                                  class="w-full bg-transparent border-none resize-none text-center focus:outline-none overflow-hidden"
+                                  style="font-family: Arial, sans-serif; font-size: 12pt; line-height: 1.3; color: #000;"></textarea>
+                      </td>
+                      <td style="border: 1px solid #000; padding: 6px; vertical-align: top;">
+                        <textarea x-model="row.keterangan"
+                                  rows="2"
+                                  @input="autoFitEl($event.target)"
+                                  placeholder="Keterangan..."
+                                  class="w-full bg-transparent border-none resize-none focus:outline-none overflow-hidden"
+                                  style="font-family: Arial, sans-serif; font-size: 12pt; line-height: 1.3; color: #000;"></textarea>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+
+              <!-- TANDA TANGAN SURAT PENGANTAR -->
+              <table
+                style="width: 100%; border-collapse: collapse; font-size: 12pt; color: #000; font-family: Arial, sans-serif; margin-top: 14px; table-layout: fixed;">
+                <tr>
+                  <td style="width: 60%; vertical-align: top; padding: 0;">
+                    <div style="line-height: 1.3;">
+                      <p>Diterima tanggal .........................</p>
+                      <p>Penerima,</p>
+                      <p>.....................................................</p>
+                      <div style="height: 1.3cm;"></div>
+                      <p>.....................................................</p>
+                    </div>
+                  </td>
+                  <td style="width: 40%; vertical-align: top; padding: 0;">
+                    <div style="line-height: 1.3;">
+                      <p>Pengirim,</p>
+                      <p>Kepala Desa Selasari</p>
+                      <div style="height: 1.6cm;"></div>
+                      <p style="font-weight: bold; font-size: 12pt;">
+                        <span style="text-decoration: underline;"
+                              id="sig-kades-2"
+                              x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></span>
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- FOOTER LEMBAR 1 -->
+            <div class="doc-sheet-footer"
+                 style="margin-top: 12px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+              <span>Dokumen ini dicetak dari DIGARSARI</span>
+            </div>
+          </article>
+
+          <!-- LEMBAR 2 : LEMBAR EKSPEDISI -->
+          <article
+            class="print-f4-page pengantar-sheet-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] min-h-[330.2mm] mx-auto flex flex-col justify-between overflow-hidden"
+            style="font-family: Arial, sans-serif; font-size: 12pt; padding: 0.35in 0.55in 0.4in 0.65in; box-sizing: border-box; color: #000;">
+            <div class="space-y-3">
+              <!-- KOP SURAT DESA -->
+              <div class="kop-surat-placeholder"></div>
+
+              <!-- JUDUL LEMBAR EKSPEDISI -->
+              <div style="text-align: center; font-family: Arial, sans-serif; padding-top: 2px; padding-bottom: 2px;">
+                <div
+                  style="font-size: 12pt; font-weight: bold; text-decoration: underline; text-transform: uppercase; color: #000;">
+                  LEMBAR EKSPEDISI
+                </div>
+              </div>
+
+              <!-- IDENTITAS DOKUMEN -->
+              <div style="font-size: 12pt; color: #000; padding: 4px 0;">
+                <table
+                  style="width: 100%; border-collapse: collapse; font-size: 12pt; color: #000; font-family: Arial, sans-serif; table-layout: fixed;">
+                  <tr>
+                    <td style="width: 22%; font-weight: normal; padding: 2px 0; vertical-align: top;">No. Dokumen</td>
+                    <td style="width: 3%; padding: 2px 0; vertical-align: top;">:</td>
+                    <td style="width: 75%; padding: 2px 0; vertical-align: top;">
+                      <input type="text"
+                             id="eks-no-dok"
+                             x-model="eksNoDok"
+                             placeholder="Nomor Dokumen"
+                             style="width: 100%; border: none; background: transparent; font-family: Arial, sans-serif; font-size: 12pt; color: #000;">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight: normal; padding: 2px 0; vertical-align: top;">Tanggal</td>
+                    <td style="padding: 2px 0; vertical-align: top;">:</td>
+                    <td style="padding: 2px 0; vertical-align: top;">
+                      <input type="text"
+                             id="eks-tgl"
+                             x-model="eksTgl"
+                             placeholder="Tanggal Dokumen"
+                             style="width: 100%; border: none; background: transparent; font-family: Arial, sans-serif; font-size: 12pt; color: #000;">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight: normal; padding: 2px 0; vertical-align: top;">Hal</td>
+                    <td style="padding: 2px 0; vertical-align: top;">:</td>
+                    <td style="padding: 2px 0; vertical-align: top;">
+                      <textarea id="eks-hal"
+                                rows="2"
+                                x-model="eksHal"
+                                @input="autoFitEl($event.target)"
+                                placeholder="Perihal / Ringkasan Surat"
+                                class="w-full bg-transparent border-none resize-none focus:outline-none overflow-hidden"
+                                style="font-family: Arial, sans-serif; font-size: 12pt; line-height: 1.3; color: #000;"></textarea>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- SUBJUDUL TANDA TERIMA -->
+              <div class="text-center font-bold uppercase tracking-wider underline pt-1"
+                   style="font-size: 12pt; color: #000;">
+                TANDA TERIMA
+              </div>
+
+              <!-- TABEL TANDA TERIMA EKSPEDISI -->
+              <table
+                style="width: 100%; border-collapse: collapse; border: 1px solid #000; font-size: 10.5pt; color: #000; font-family: Arial, sans-serif; table-layout: fixed;">
+                <thead>
+                  <tr style="background-color: #fff; text-align: center; font-weight: normal;">
+                    <th style="border: 1px solid #000; padding: 5px; width: 7%; font-weight: normal;">No.</th>
+                    <th style="border: 1px solid #000; padding: 5px; width: 43%; font-weight: normal;">Tujuan</th>
+                    <th style="border: 1px solid #000; padding: 5px; width: 22%; font-weight: normal;">Penerima</th>
+                    <th style="border: 1px solid #000; padding: 5px; width: 28%; font-weight: normal;">Tanda Tangan</th>
+                  </tr>
+                </thead>
+                <tbody id="ekspedisi-table-body">
+                  <template x-for="(row, idx) in ekspedisiRows" :key="idx">
+                    <tr :style="'height:' + ekspedisiRowHeight + 'px;'">
+                      <td style="border: 1px solid #000; padding: 5px; text-align: center; vertical-align: top;"
+                          x-text="idx + 1 + '.'"></td>
+                      <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                        <textarea x-model="row.tujuan"
+                                  rows="2"
+                                  @input="autoFitEl($event.target)"
+                                  placeholder="Instansi / Tujuan..."
+                                  class="w-full bg-transparent border-none resize-none focus:outline-none overflow-hidden"
+                                  style="font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.3; color: #000;"></textarea>
+                      </td>
+                      <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                        <textarea x-model="row.penerima"
+                                  rows="2"
+                                  @input="autoFitEl($event.target)"
+                                  placeholder="Nama / Jabatan..."
+                                  class="w-full bg-transparent border-none resize-none focus:outline-none overflow-hidden"
+                                  style="font-family: Arial, sans-serif; font-size: 10.5pt; line-height: 1.3; color: #000;"></textarea>
+                      </td>
+                      <td style="border: 1px solid #000; padding: 5px; vertical-align: top; text-align: left;">
+                        <span style="font-size: 9.5pt;" x-text="(idx + 1) + '.'"></span>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+
+              <!-- TANDA TANGAN LEMBAR EKSPEDISI -->
+              <table
+                style="width: 100%; border-collapse: collapse; font-size: 12pt; color: #000; font-family: Arial, sans-serif; margin-top: 15px; table-layout: fixed;">
+                <tr>
+                  <td style="width: 52%; vertical-align: top; padding: 0;">
+                    <div style="line-height: 1.3;">
+                      <div style="height: 1.3em;"></div>
+                      <p>Mengetahui,</p>
+                      <p>Kepala Desa</p>
+                      <div style="height: 1.6cm;"></div>
+                      <p style="font-weight: bold; font-size: 12pt;">
+                        <span style="text-decoration: underline;"
+                              id="sig-kades-3"
+                              x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></span>
+                      </p>
+                    </div>
+                  </td>
+                  <td style="width: 48%; vertical-align: top; padding: 0;">
+                    <div style="line-height: 1.3;">
+                      <p style="margin-bottom: 2px;">
+                        Selasari,
+                        <input type="text"
+                               id="eks-tgl-ttd"
+                               x-model="eksTglTtd"
+                               placeholder="Tanggal"
+                               style="border: none; background: transparent; width: 145px; text-align: left; font-size: 12pt; font-family: Arial, sans-serif; color: #000;">
+                      </p>
+                      <p>Pengelola Dokumen,</p>
+                      <p>Kaur Tata Usaha dan Umum</p>
+                      <div style="height: 1.6cm;"></div>
+                      <p style="font-weight: bold; font-size: 12pt;">
+                        <span style="text-decoration: underline;"
+                              id="sig-kaur-2"
+                              x-text="$store.app.config.NAMA_KAUR_TU || $store.app.config.NAMA_KAUR_TUU || 'ATIP RUSMAYADI'"></span>
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- FOOTER LEMBAR 2 -->
+            <div class="doc-sheet-footer"
+                 style="margin-top: 12px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+              <span>Dokumen ini dicetak dari DIGARSARI</span>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

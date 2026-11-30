@@ -1,0 +1,1619 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — fe.07_SuratTugas.html (Layer 3: Modul Surat Tugas ↔ 06C_)     -->
+<!-- Cakupan: Rekap Perjalanan Dinas, Form SPT/SPD, Cetak 4 Hal F4 & Pegawai   -->
+<!-- ========================================================================= -->
+
+<section id="view-tugas"
+         x-show="$store.app.activeView === 'tugas'"
+         x-data="suratTugasModule()"
+         class="view-panel space-y-5">
+
+  <!-- Navigasi Sub-Tab Modul Surat Tugas -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+    <div class="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+      <button type="button"
+              @click="subTab = 'DOKUMEN'"
+              :class="subTab === 'DOKUMEN' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">description</span> Dokumen SPD (4 Hal. F4)
+      </button>
+      <button type="button"
+              @click="subTab = 'REKAP'"
+              :class="subTab === 'REKAP' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">table_chart</span> Rekap Pelaksana Tugas
+      </button>
+      <button type="button"
+              x-show="$store.app.canMutate"
+              @click="resetFormTugas(); subTab = 'FORM'"
+              :class="subTab === 'FORM' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">add_circle</span> Buat / Edit SPD
+      </button>
+      <button type="button"
+              @click="subTab = 'PELAKSANA'"
+              :class="subTab === 'PELAKSANA' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">groups</span> Master Pelaksana
+      </button>
+    </div>
+
+    <div class="relative w-full sm:w-64" x-show="subTab === 'REKAP'">
+      <span class="material-symbols-outlined text-slate-400 text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+      <input type="text"
+             x-model="searchTugas"
+             placeholder="Cari nomor SPT / nama..."
+             class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs">
+    </div>
+  </div>
+
+  <!-- SUB-TAB 1: DAFTAR SPT / SPD + FILTER DAN CETAK REKAP -->
+  <div id="tugas-subpanel-rekap" x-show="subTab === 'REKAP'" class="space-y-4">
+    <div class="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center gap-2">
+      <select x-model="filterBulanRekap" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs">
+        <option value="ALL">Semua Bulan</option>
+        <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
+        <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
+        <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
+        <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+      </select>
+      <input type="date" x-model="filterTanggalMulai" title="Tanggal Mulai" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs">
+      <span class="text-xs text-slate-400">s.d.</span>
+      <input type="date" x-model="filterTanggalAkhir" title="Tanggal Akhir" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs">
+      <button type="button" @click="resetRekapFilter()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Reset Filter</button>
+      <div class="flex-1"></div>
+      <span class="text-xs font-semibold text-slate-500" x-text="filteredTugas.length + ' dokumen'"></span>
+      <button type="button" @click="printRekapTugas()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">print</span> Cetak Rekap SPD
+      </button>
+    </div>
+
+    <!-- Lembar Rekap SPD siap cetak (F4 Portrait) -->
+    <div class="rekap-print-sheet print-f4-page bg-white text-black mx-auto space-y-4"
+         style="font-family:Arial,sans-serif;font-size:10pt;padding:0.4in 0.5in;box-sizing:border-box;max-width:215.9mm;">
+      <div class="kop-surat-placeholder"></div>
+      <div class="text-center py-1">
+        <div class="font-bold underline uppercase" style="font-size:11.5pt;">DAFTAR REKAPITULASI PELAKSANA PERJALANAN DINAS (SPD)</div>
+        <div class="font-bold uppercase mt-1" style="font-size:10.5pt;" x-text="rekapPeriodLabel"></div>
+      </div>
+      <table class="w-full border-collapse border border-black text-black"
+             style="font-family:Arial,sans-serif;font-size:9pt;table-layout:fixed;">
+        <colgroup>
+          <col style="width:5%;">
+          <col style="width:12%;">
+          <col style="width:24%;">
+          <col style="width:27%;">
+          <col style="width:18%;">
+          <col style="width:14%;">
+        </colgroup>
+        <thead>
+          <tr class="text-center font-bold" style="font-size:8.5pt;">
+            <th class="border border-black p-1.5">NO.</th>
+            <th class="border border-black p-1.5">TANGGAL</th>
+            <th class="border border-black p-1.5">MAKSUD / KEGIATAN</th>
+            <th class="border border-black p-1.5">RINCIAN PELAKSANAAN</th>
+            <th class="border border-black p-1.5">PELAKSANA TUGAS</th>
+            <th class="border border-black p-1.5">TANDA TANGAN</th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-if="rekapTugasRows.length === 0">
+            <tr>
+              <td colspan="6" class="border border-black p-6 text-center">Tidak ada data perjalanan dinas untuk periode ini.</td>
+            </tr>
+          </template>
+          <template x-for="row in rekapTugasRows" :key="row.item.id + '-' + row.person.nama + '-' + row.no">
+            <tr style="font-size:8.8pt;">
+              <template x-if="row.first">
+                <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-center align-top"
+                    x-text="row.item.no_urut || row.no"></td>
+              </template>
+              <template x-if="row.first">
+                <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-center align-top whitespace-nowrap"
+                    x-text="row.dateRange"></td>
+              </template>
+              <template x-if="row.first">
+                <td :rowspan="row.rowSpan" class="border border-black p-1.5 align-top"
+                    x-text="row.item.maksud_tugas || '-'"></td>
+              </template>
+              <template x-if="row.first">
+                <td :rowspan="row.rowSpan" class="border border-black p-1.5 align-top" x-text="row.details"></td>
+              </template>
+              <td class="border border-black p-1.5 align-middle">
+                <div class="font-bold" x-text="row.person.nama"></div>
+                <div class="text-slate-700" style="font-size:7.8pt;" x-text="row.person.jabatan"></div>
+              </td>
+              <td class="border border-black p-1.5 align-middle text-center"
+                  style="height:34px;font-size:8pt;color:#475569;" x-text="row.no + '.'"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      <div class="mt-4" style="page-break-inside:avoid;break-inside:avoid;">
+        <table class="w-full border-collapse" style="font-size:10pt;table-layout:fixed;">
+          <tr>
+            <td style="width:52%;vertical-align:top;text-align:center;padding:0 10px;">
+              <div style="line-height:1.3;">
+                <div style="height:1.3em;"></div>
+                <p>Mengetahui,</p>
+                <p>Kepala Desa Selasari</p>
+                <div style="height:1.5cm;"></div>
+                <p class="font-bold underline" x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></p>
+              </div>
+            </td>
+            <td style="width:48%;vertical-align:top;text-align:center;padding:0 10px;">
+              <div style="line-height:1.3;">
+                <p>Selasari, <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(tanggalTtdRekap)"></span></p>
+                <p>Pelaksana Kegiatan,</p>
+                <div style="height:1.5cm;"></div>
+                <p class="font-bold underline" x-text="$store.app.config.NAMA_KAUR_TUU || 'ATIP RUSMAYADI'"></p>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+      <div class="doc-sheet-footer mt-3 pt-2 border-t border-slate-300 flex justify-between text-slate-500"
+           style="font-size:8pt;"><span>Dokumen ini dicetak dari DIGARSARI</span></div>
+    </div>
+  </div>
+
+  <!-- SUB-TAB 2: FORMULIR INPUT / EDIT SPT & SPD -->
+  <div id="tugas-subpanel-form" x-show="subTab === 'FORM'"
+       class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm max-w-4xl mx-auto">
+    <h3 class="text-lg font-black text-slate-900 dark:text-white mb-4"
+        x-text="formTugas.id ? 'Edit Surat Perintah Tugas (SPT)' : 'Buat Surat Perintah Tugas (SPT) & SPD Baru'"></h3>
+
+    <form @submit.prevent="submitTugas()" class="space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Nomor Urut</label>
+          <input type="text"
+                 x-model="formTugas.no_urut"
+                 @input="if (!formTugas.id) applyNomorSptFormat()"
+                 required
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold">
+        </div>
+        <div class="sm:col-span-2">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <label class="block text-xs font-bold uppercase text-slate-500">Kode Klasifikasi Tugas</label>
+            <input type="text"
+                   x-model="klasifikasiTugasSearch"
+                   placeholder="Cari kode / urusan..."
+                   class="px-2 py-0.5 rounded-lg border border-slate-300 text-[11px] w-40 bg-white">
+          </div>
+          <select x-model="formTugas.kode_klasifikasi"
+                  @change="if (!formTugas.id) applyNomorSptFormat()"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+            <template x-for="opt in klasifikasiTugasOptions" :key="opt.code">
+              <option :value="opt.code" x-text="opt.label + (opt.ref ? ' [' + opt.ref + ']' : '')"></option>
+            </template>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tanggal SPT</label>
+          <input type="date"
+                 x-model="formTugas.tgl_spt"
+                 @change="if (!formTugas.id) applyNomorSptFormat()"
+                 required
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          <span>Kode Desa: <strong class="font-mono text-slate-800" x-text="kodeDesaTugas"></strong> (tanpa awalan sifat surat pada SPT)</span>
+          <button type="button"
+                  @click="applyNomorSptFormat()"
+                  class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold cursor-pointer">
+            Terapkan Format: <span class="font-mono" x-text="buildNomorSptPreview()"></span>
+          </button>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Nomor SPT</label>
+          <input type="text" x-model="formTugas.nomor_spt" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+        </div>
+      </div>
+
+      <!-- Dasar Penugasan -->
+      <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Sumber Dasar Tugas</label>
+            <select x-model="formTugas.sumber_dasar" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold">
+              <option value="INSTRUKSI_KADES">Instruksi / Perintah Kepala Desa</option>
+              <option value="SURAT_MASUK">Berdasarkan Surat Masuk / Undangan</option>
+            </select>
+          </div>
+          <div x-show="formTugas.sumber_dasar === 'SURAT_MASUK'">
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Pilih Surat Masuk Dasar</label>
+            <select id="tugas-select-surat-masuk"
+                    x-model="formTugas.id_surat_masuk"
+                    @change="onSelectSuratMasukDasar()"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <option value="">-- Pilih Surat Masuk --</option>
+              <template x-for="sm in ($store.app.suratMasukList || [])" :key="sm.id">
+                <option :value="sm.id" x-text="sm.no_surat + ' - ' + sm.pihak"></option>
+              </template>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Redaksi Dasar Penugasan</label>
+          <textarea rows="2" x-model="formTugas.dasar_tugas" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+        </div>
+      </div>
+
+      <!-- Pelaksana Utama & Pengikut -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Pilih Pelaksana Utama</label>
+          <select @change="onSelectPelaksanaUtama($event.target.value)"
+                  :value="formTugas.pelaksana_utama"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold">
+            <option value="">-- Pilih dari Master Pelaksana --</option>
+            <template x-for="peg in ($store.app.pegawaiList || [])" :key="peg.id">
+              <option :value="peg.nama" x-text="peg.nama + ' (' + peg.jabatan + ')'"></option>
+            </template>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Nama Pelaksana Utama</label>
+          <input type="text" x-model="formTugas.pelaksana_utama" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Jabatan</label>
+          <input type="text" x-model="formTugas.pelaksana_jabatan" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+        </div>
+      </div>
+
+      <!-- Daftar Pengikut -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold uppercase text-slate-500">Pengikut Perjalanan Dinas (Opsional)</label>
+          <button type="button"
+                  @click="addPengikut()"
+                  class="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold cursor-pointer">
+            + Tambah Pengikut
+          </button>
+        </div>
+        <template x-for="(p, idx) in formTugas.pengikut" :key="idx">
+          <div class="grid grid-cols-1 sm:grid-cols-7 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            <select @change="onSelectPengikut(idx, $event.target.value)"
+                    class="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+              <option value="">-- Pilih Master --</option>
+              <template x-for="peg in ($store.app.pegawaiList || [])" :key="peg.id">
+                <option :value="peg.nama" x-text="peg.nama"></option>
+              </template>
+            </select>
+            <input type="text" x-model="p.nama" placeholder="Nama pengikut" class="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+            <input type="text" x-model="p.jabatan" placeholder="Jabatan" class="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+            <button type="button" @click="formTugas.pengikut.splice(idx, 1)" class="text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg justify-self-center cursor-pointer">
+              <span class="material-symbols-outlined text-[18px]">delete</span>
+            </button>
+          </div>
+        </template>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Maksud Perjalanan Dinas / Tugas</label>
+        <textarea rows="2" x-model="formTugas.maksud_tugas" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tgl Berangkat</label>
+          <input type="date" x-model="formTugas.tgl_berangkat" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tgl Kembali</label>
+          <input type="date" x-model="formTugas.tgl_kembali" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tempat Tujuan</label>
+          <input type="text" x-model="formTugas.tempat_tujuan" required placeholder="Contoh: Kantor Camat Parigi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Pejabat TTD</label>
+          <select x-model="formTugas.ttd_delegasi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold">
+            <option value="KADES">Kepala Desa Selasari</option>
+            <option value="SEKDES">a.n. Kepala Desa / Sekdes</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Ringkasan Hasil Kegiatan (Untuk Nota Dinas Laporan)</label>
+        <textarea rows="2" x-model="formTugas.hasil_kegiatan" placeholder="Dapat diisi setelah kegiatan selesai dilaksanakan..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 flex justify-end gap-2.5">
+        <button type="button" @click="subTab = 'REKAP'" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">Batal</button>
+        <button type="submit" :disabled="submittingTugas" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer">
+          <span x-text="submittingTugas ? 'Menyimpan...' : 'Simpan Surat Tugas'"></span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- SUB-TAB 3: PRATINJAU CETAK DOKUMEN 4 HALAMAN F4 PORTRAIT (SPT, SPD 1, VISUM 2, NOTA DINAS) -->
+  <div id="tugas-subpanel-dokumen" x-show="subTab === 'DOKUMEN'" class="space-y-4">
+    <!-- Toolbar Pemilih Dokumen & Aksi Cepat -->
+    <div class="max-w-[215.9mm] mx-auto bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 no-print shadow-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <select x-model="activeTugasId"
+                class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold min-w-[260px]">
+          <template x-for="tgs in ($store.app.tugasList || [])" :key="tgs.id">
+            <option :value="tgs.id" x-text="'[' + (tgs.no_urut || '-') + '] ' + tgs.nomor_spt + ' - ' + tgs.pelaksana_utama"></option>
+          </template>
+        </select>
+
+        <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button type="button" @click="activePrintDoc = 'ALL'" :class="activePrintDoc === 'ALL' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'" class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Semua (4 Hal)</button>
+          <button type="button" @click="activePrintDoc = 'SPT'" :class="activePrintDoc === 'SPT' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'" class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">1. SPT</button>
+          <button type="button" @click="activePrintDoc = 'SPD'" :class="activePrintDoc === 'SPD' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'" class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">2. SPD Hal.1</button>
+          <button type="button" @click="activePrintDoc = 'VISUM'" :class="activePrintDoc === 'VISUM' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'" class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">3. Visum</button>
+          <button type="button" @click="activePrintDoc = 'LAPORAN'" :class="activePrintDoc === 'LAPORAN' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'" class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">4. Nota Dinas</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button"
+                @click="$store.app.refreshAllData(true)"
+                title="Muat ulang data terbaru dari server"
+                class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[16px]">refresh</span>
+          <span>Segarkan</span>
+        </button>
+        <button type="button"
+                x-show="$store.app.canMutate && activeTugasRecord"
+                @click="editTugas(activeTugasRecord)"
+                class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[16px]">edit</span>
+          <span>Edit</span>
+        </button>
+        <button type="button"
+                @click="printTugasDoc()"
+                class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs">
+          <span class="material-symbols-outlined text-[17px]">print</span>
+          <span x-text="activePrintDoc === 'ALL' ? 'Cetak Semua (4 Hal. F4)' : 'Cetak Halaman Ini (F4)'"></span>
+        </button>
+      </div>
+    </div>
+
+    <template x-if="!activeTugasRecord">
+      <div class="max-w-[215.9mm] mx-auto bg-white rounded-2xl p-10 text-center text-slate-400 border border-slate-200">
+        Belum ada data Surat Tugas yang dipilih untuk dicetak. Silakan klik tab <strong>+ Buat / Edit SPD</strong> untuk membuat baru.
+      </div>
+    </template>
+
+    <template x-if="activeTugasRecord">
+      <div class="preview-scroll-container w-full overflow-x-auto pb-8 space-y-8">
+
+        <!-- HALAMAN 1 : SURAT TUGAS (SPT) - STANDAR F4 PORTRAIT -->
+        <div x-show="activePrintDoc === 'ALL' || activePrintDoc === 'SPT'"
+             class="print-f4-page spd-sheet-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] min-h-[330.2mm] mx-auto flex flex-col justify-between"
+             style="font-family: Arial, sans-serif; font-size: 12pt; padding: 0.35in 0.55in 0.4in 0.65in; box-sizing: border-box; color: #000;">
+          <div>
+            <div class="kop-surat-placeholder"></div>
+
+            <div style="text-align: center; margin-top: 10px; margin-bottom: 16px;">
+              <div style="font-size: 12pt; font-weight: bold; text-decoration: underline; text-transform: uppercase;">SURAT TUGAS</div>
+              <div style="font-size: 12pt; margin-top: 2px;">Nomor : <span x-text="activeTugasRecord.nomor_spt || '-'"></span></div>
+            </div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-bottom: 12px;">
+              <tr>
+                <td style="width: 15%; vertical-align: top; padding: 2px 0;">Dasar</td>
+                <td style="width: 3%; vertical-align: top; padding: 2px 0;">:</td>
+                <td style="width: 82%; vertical-align: top; padding: 2px 0; text-align: justify; line-height: 1.4;"
+                    x-text="activeTugasRecord.dasar_tugas || 'Instruksi Kepala Desa Selasari.'"></td>
+              </tr>
+            </table>
+
+            <div style="text-align: center; font-weight: bold; letter-spacing: 2px; margin: 12px 0; font-size: 12pt;">
+              MEMERINTAHKAN :
+            </div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-bottom: 12px;">
+              <tr>
+                <td style="width: 15%; vertical-align: top; padding: 2px 0;">Kepada</td>
+                <td style="width: 3%; vertical-align: top; padding: 2px 0;">:</td>
+                <td style="width: 82%; vertical-align: top; padding: 2px 0;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-bottom: 4px;">
+                    <tr>
+                      <td style="width: 5%; vertical-align: top;">1.</td>
+                      <td style="width: 22%; vertical-align: top;">Nama</td>
+                      <td style="width: 3%; vertical-align: top;">:</td>
+                      <td style="font-weight: bold;" x-text="activeTugasRecord.pelaksana_utama"></td>
+                    </tr>
+                    <tr>
+                      <td></td>
+                      <td>Jabatan</td>
+                      <td>:</td>
+                      <td x-text="activeTugasRecord.pelaksana_jabatan || '-'"></td>
+                    </tr>
+                  </table>
+                  <template x-for="(pg, i) in (activeTugasRecord.pengikut || [])" :key="i">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-bottom: 4px;">
+                      <tr>
+                        <td style="width: 5%; vertical-align: top;" x-text="(i + 2) + '.'"></td>
+                        <td style="width: 22%; vertical-align: top;">Nama</td>
+                        <td style="width: 3%; vertical-align: top;">:</td>
+                        <td style="font-weight: bold;" x-text="pg.nama"></td>
+                      </tr>
+                      <tr>
+                        <td></td>
+                        <td>Jabatan</td>
+                        <td>:</td>
+                        <td x-text="pg.jabatan || '-'"></td>
+                      </tr>
+                    </table>
+                  </template>
+                </td>
+              </tr>
+            </table>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-bottom: 14px;">
+              <tr>
+                <td style="width: 15%; vertical-align: top; padding: 2px 0;">Untuk</td>
+                <td style="width: 3%; vertical-align: top; padding: 2px 0;">:</td>
+                <td style="width: 82%; vertical-align: top; padding: 2px 0;">
+                  <div style="text-align: justify; line-height: 1.4; margin-bottom: 8px;" x-text="activeTugasRecord.maksud_tugas"></div>
+                  <table style="width: 100%; border-collapse: collapse; font-size: 12pt;">
+                    <tr>
+                      <td style="width: 28%; padding: 2px 0; vertical-align: top;">Hari / Tanggal</td>
+                      <td style="width: 3%; padding: 2px 0; vertical-align: top;">:</td>
+                      <td style="padding: 2px 0; vertical-align: top;" x-text="formatHariTanggalTugas(activeTugasRecord)"></td>
+                    </tr>
+                    <tr x-show="isMultiDayTugas(activeTugasRecord)">
+                      <td style="padding: 2px 0; vertical-align: top;">Tanggal Berangkat</td>
+                      <td style="padding: 2px 0; vertical-align: top;">:</td>
+                      <td style="padding: 2px 0; vertical-align: top;" x-text="formatTanggalIndoBersih(activeTugasRecord.tgl_berangkat)"></td>
+                    </tr>
+                    <tr x-show="isMultiDayTugas(activeTugasRecord)">
+                      <td style="padding: 2px 0; vertical-align: top;">Tanggal Kembali</td>
+                      <td style="padding: 2px 0; vertical-align: top;">:</td>
+                      <td style="padding: 2px 0; vertical-align: top;" x-text="formatTanggalIndoBersih(activeTugasRecord.tgl_kembali) + ' (' + hitungLamaTugas(activeTugasRecord) + ')'"></td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 2px 0; vertical-align: top;">Waktu</td>
+                      <td style="padding: 2px 0; vertical-align: top;">:</td>
+                      <td style="padding: 2px 0; vertical-align: top;" x-text="activeTugasRecord.waktu_kegiatan || '08.00 WIB s.d selesai'"></td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 2px 0; vertical-align: top;">Tempat Tujuan</td>
+                      <td style="padding: 2px 0; vertical-align: top;">:</td>
+                      <td style="padding: 2px 0; vertical-align: top;" x-text="activeTugasRecord.tempat_tujuan || '-'"></td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+
+            <p style="text-align: justify; line-height: 1.4; margin-bottom: 20px;">
+              Demikian Surat Tugas ini dibuat untuk dilaksanakan dengan penuh rasa tanggung jawab dan melaporkan hasilnya setelah selesai melaksanakan tugas.
+            </p>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-top: 8px; page-break-inside: avoid; break-inside: avoid;">
+              <tr>
+                <td style="width: 52%;"></td>
+                <td style="width: 48%; vertical-align: top; text-align: left;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-bottom: 6px;">
+                    <tr>
+                      <td style="width: 38%;">Dikeluarkan di</td>
+                      <td style="width: 5%;">:</td>
+                      <td style="width: 57%;">Selasari</td>
+                    </tr>
+                    <tr>
+                      <td>Pada tanggal</td>
+                      <td>:</td>
+                      <td x-text="formatTanggalIndoBersih(activeTugasRecord.tgl_spt)"></td>
+                    </tr>
+                  </table>
+                  <div style="line-height: 1.3; margin-top: 4px;">
+                    <p x-show="activeTugasRecord.ttd_delegasi === 'SEKDES'">a.n. Kepala Desa Selasari</p>
+                    <p x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? 'Sekretaris Desa,' : 'Kepala Desa Selasari,'"></p>
+                    <div style="height: 1.8cm;"></div>
+                    <p style="font-weight: bold;">
+                      <span style="text-decoration: underline;"
+                            x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? ($store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK') : ($store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.')"></span>
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <div class="doc-sheet-footer"
+               style="margin-top: 12px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+            <span>Dokumen ini dicetak dari DIGARSARI</span>
+          </div>
+        </div>
+
+        <!-- HALAMAN 2 : SURAT PERJALANAN DINAS (SPD - LEMBAR 1) -->
+        <div x-show="activePrintDoc === 'ALL' || activePrintDoc === 'SPD'"
+             class="print-f4-page spd-sheet-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] min-h-[330.2mm] mx-auto flex flex-col justify-between"
+             style="font-family: Arial, sans-serif; font-size: 10pt; padding: 0.35in 0.55in 0.4in 0.65in; box-sizing: border-box; color: #000;">
+          <div>
+            <div class="kop-surat-placeholder"></div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 10pt; margin-bottom: 6px;">
+              <tr>
+                <td style="width: 55%;"></td>
+                <td style="width: 45%;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 10pt;">
+                    <tr><td style="width: 32%;">Lembar ke</td><td style="width: 5%;">:</td><td>1</td></tr>
+                    <tr><td>Kode No.</td><td>:</td><td x-text="extractKodeNoSpt(activeTugasRecord.nomor_spt)"></td></tr>
+                    <tr><td>Nomor</td><td>:</td><td x-text="activeTugasRecord.nomor_spt"></td></tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+
+            <div style="text-align: center; font-size: 11.5pt; font-weight: bold; text-decoration: underline; margin-bottom: 8px;">
+              SURAT PERJALANAN DINAS (SPD)
+            </div>
+
+            <table style="width: 100%; border-collapse: collapse; border: 1px solid #000; font-size: 9.5pt;">
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; width: 5%; text-align: center; vertical-align: top;">1.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; width: 42%; vertical-align: top;">Pejabat Pembuat Komitmen</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; width: 53%; vertical-align: top;">Kepala Desa Selasari</td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">2.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">Nama / NIP Pegawai yang melaksanakan perjalanan dinas</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top; font-weight: bold;" x-text="activeTugasRecord.pelaksana_utama"></td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">3.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">
+                  a. Pangkat dan Golongan<br>b. Jabatan / Instansi<br>c. Tingkat Biaya Perjalanan Dinas
+                </td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">
+                  a. -<br>b. <span x-text="activeTugasRecord.pelaksana_jabatan || '-'"></span><br>c. -
+                </td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">4.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">Maksud Perjalanan Dinas</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top; text-align: justify;" x-text="activeTugasRecord.maksud_tugas"></td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">5.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">Alat angkutan yang dipergunakan</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;" x-text="activeTugasRecord.alat_angkutan || 'Kendaraan Pribadi'"></td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">6.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">a. Tempat berangkat<br>b. Tempat tujuan</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">
+                  a. <span x-text="activeTugasRecord.tempat_berangkat || 'Kantor Desa Selasari'"></span><br>
+                  b. <span x-text="activeTugasRecord.tempat_tujuan || '-'"></span>
+                </td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">7.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">
+                  a. Lamanya Perjalanan Dinas<br>b. Tanggal berangkat<br>c. Tanggal harus kembali / tiba di tempat baru *)
+                </td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">
+                  a. <span x-text="hitungLamaTugas(activeTugasRecord)"></span><br>
+                  b. <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_berangkat)"></span><br>
+                  c. <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_kembali)"></span>
+                </td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">8.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">Pengikut : Nama</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">Tanggal Lahir &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Keterangan</td>
+              </tr>
+              <tbody>
+                <template x-if="!(activeTugasRecord.pengikut && activeTugasRecord.pengikut.length)">
+                  <tr>
+                    <td style="border: 1px solid #000; padding: 4px 5px;"></td>
+                    <td style="border: 1px solid #000; padding: 4px 5px;">1. -</td>
+                    <td style="border: 1px solid #000; padding: 4px 5px;">-</td>
+                  </tr>
+                </template>
+                <template x-for="(pg, idx) in (activeTugasRecord.pengikut || [])" :key="idx">
+                  <tr>
+                    <td style="border: 1px solid #000; padding: 4px 5px;"></td>
+                    <td style="border: 1px solid #000; padding: 4px 5px;" x-text="(idx + 1) + '. ' + (pg.nama || '-')"></td>
+                    <td style="border: 1px solid #000; padding: 4px 5px;"
+                        x-text="(pg.tgl_lahir ? window.DIGARSARI_UTILS.formatDateShort(pg.tgl_lahir) : '-') + '   ' + (pg.jabatan || '-')"></td>
+                  </tr>
+                </template>
+              </tbody>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">9.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">Pembebanan Anggaran<br>a. Instansi<br>b. Akun</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;"><br>a. Kantor Desa Selasari<br>b. APBDes Desa Selasari</td>
+              </tr>
+              <tr>
+                <td style="border: 1px solid #000; padding: 4px 5px; text-align: center; vertical-align: top;">10.</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;">Keterangan lain-lain</td>
+                <td style="border: 1px solid #000; padding: 4px 5px; vertical-align: top;" x-text="'Berdasarkan SPT No. ' + (activeTugasRecord.nomor_spt || '-')"></td>
+              </tr>
+            </table>
+
+            <div style="font-size: 8.5pt; margin-top: 3px; font-style: italic;">*) coret yang tidak perlu</div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 10pt; margin-top: 10px; page-break-inside: avoid; break-inside: avoid;">
+              <tr>
+                <td style="width: 52%;"></td>
+                <td style="width: 48%; vertical-align: top; text-align: left;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 10pt; margin-bottom: 4px;">
+                    <tr><td style="width: 38%;">Ditetapkan di</td><td style="width: 5%;">:</td><td style="width: 57%;">Selasari</td></tr>
+                    <tr><td>Pada tanggal</td><td>:</td><td x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_spt)"></td></tr>
+                  </table>
+                  <div style="line-height: 1.3; margin-top: 2px;">
+                    <p>Pejabat Pembuat Komitmen</p>
+                    <p x-show="activeTugasRecord.ttd_delegasi === 'SEKDES'">a.n. Kepala Desa Selasari</p>
+                    <p x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? 'Sekretaris Desa,' : 'Kepala Desa Selasari,'"></p>
+                    <div style="height: 1.5cm;"></div>
+                    <p style="font-weight: bold;">
+                      <span style="text-decoration: underline;"
+                            x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? ($store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK') : ($store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.')"></span>
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <div class="doc-sheet-footer"
+               style="margin-top: 12px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+            <span>Dokumen ini dicetak dari DIGARSARI</span>
+          </div>
+        </div>
+
+        <!-- HALAMAN 3 : LEMBAR VISUM PENGESAHAN (SPD - LEMBAR 2) -->
+        <div x-show="activePrintDoc === 'ALL' || activePrintDoc === 'VISUM'"
+             class="print-f4-page spd-sheet-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] min-h-[330.2mm] mx-auto flex flex-col justify-between"
+             style="font-family: Arial, sans-serif; font-size: 9.5pt; padding: 0.35in 0.55in 0.4in 0.65in; box-sizing: border-box; color: #000;">
+          <div>
+            <table style="width: 100%; border-collapse: collapse; border: 1px solid #000; font-size: 9.2pt;">
+              <tr>
+                <td style="border: 1px solid #000; width: 50%; padding: 5px; vertical-align: top;"></td>
+                <td style="border: 1px solid #000; width: 50%; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr>
+                      <td style="width: 6%; vertical-align: top;">I.</td>
+                      <td style="width: 38%; vertical-align: top;">Berangkat dari</td>
+                      <td style="width: 4%; vertical-align: top;">:</td>
+                      <td x-text="activeTugasRecord.tempat_berangkat || 'Kantor Desa Selasari'"></td>
+                    </tr>
+                    <tr><td></td><td>Ke</td><td>:</td><td x-text="activeTugasRecord.tempat_tujuan || '-'"></td></tr>
+                    <tr><td></td><td>Pada Tanggal</td><td>:</td><td x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_berangkat)"></td></tr>
+                  </table>
+                  <div style="margin-top: 5px; padding-left: 16px; line-height: 1.25;">
+                    <p x-show="activeTugasRecord.ttd_delegasi === 'SEKDES'">a.n. Kepala Desa Selasari</p>
+                    <p x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? 'Sekretaris Desa,' : 'Kepala Desa Selasari,'"></p>
+                    <div style="height: 1.1cm;"></div>
+                    <p style="font-weight: bold;">
+                      <span style="text-decoration: underline;"
+                            x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? ($store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK') : ($store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.')"></span>
+                    </p>
+                  </div>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr><td style="width: 7%; vertical-align: top;">II.</td><td style="width: 36%; vertical-align: top;">Tiba di</td><td style="width: 4%; vertical-align: top;">:</td><td x-text="activeTugasRecord.tempat_tujuan || '-'"></td></tr>
+                    <tr><td></td><td>Pada Tanggal</td><td>:</td><td x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_berangkat)"></td></tr>
+                    <tr><td></td><td>Kepala</td><td>:</td><td>..........................................</td></tr>
+                  </table>
+                  <div style="height: 1.1cm;"></div>
+                  <div style="padding-left: 18px;">
+                    <p>(.....................................................)</p>
+                    <p>NIP. ..............................................</p>
+                  </div>
+                </td>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr><td style="width: 38%; vertical-align: top;">Berangkat dari</td><td style="width: 4%; vertical-align: top;">:</td><td x-text="activeTugasRecord.tempat_tujuan || '-'"></td></tr>
+                    <tr><td>Ke</td><td>:</td><td>Kantor Desa Selasari</td></tr>
+                    <tr><td>Pada Tanggal</td><td>:</td><td x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_kembali)"></td></tr>
+                    <tr><td>Kepala</td><td>:</td><td>..........................................</td></tr>
+                  </table>
+                  <div style="height: 0.9cm;"></div>
+                  <div>
+                    <p>(.....................................................)</p>
+                    <p>NIP. ..............................................</p>
+                  </div>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr><td style="width: 7%; vertical-align: top;">III.</td><td style="width: 36%;">Tiba di</td><td style="width: 4%;">:</td><td>..........................................</td></tr>
+                    <tr><td></td><td>Pada Tanggal</td><td>:</td><td>..........................................</td></tr>
+                    <tr><td></td><td>Kepala</td><td>:</td><td>..........................................</td></tr>
+                  </table>
+                  <div style="height: 1.0cm;"></div>
+                  <div style="padding-left: 18px;">
+                    <p>(.....................................................)</p>
+                    <p>NIP. ..............................................</p>
+                  </div>
+                </td>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr><td style="width: 38%;">Berangkat dari</td><td style="width: 4%;">:</td><td>..........................................</td></tr>
+                    <tr><td>Ke</td><td>:</td><td>..........................................</td></tr>
+                    <tr><td>Pada Tanggal</td><td>:</td><td>..........................................</td></tr>
+                    <tr><td>Kepala</td><td>:</td><td>..........................................</td></tr>
+                  </table>
+                  <div style="height: 0.8cm;"></div>
+                  <div>
+                    <p>(.....................................................)</p>
+                    <p>NIP. ..............................................</p>
+                  </div>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr><td style="width: 7%; vertical-align: top;">IV.</td><td style="width: 36%;">Tiba di</td><td style="width: 4%;">:</td><td>..........................................</td></tr>
+                    <tr><td></td><td>Pada Tanggal</td><td>:</td><td>..........................................</td></tr>
+                    <tr><td></td><td>Kepala</td><td>:</td><td>..........................................</td></tr>
+                  </table>
+                  <div style="height: 1.0cm;"></div>
+                  <div style="padding-left: 18px;">
+                    <p>(.....................................................)</p>
+                    <p>NIP. ..............................................</p>
+                  </div>
+                </td>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr><td style="width: 38%;">Berangkat dari</td><td style="width: 4%;">:</td><td>..........................................</td></tr>
+                    <tr><td>Ke</td><td>:</td><td>..........................................</td></tr>
+                    <tr><td>Pada Tanggal</td><td>:</td><td>..........................................</td></tr>
+                    <tr><td>Kepala</td><td>:</td><td>..........................................</td></tr>
+                  </table>
+                  <div style="height: 0.8cm;"></div>
+                  <div>
+                    <p>(.....................................................)</p>
+                    <p>NIP. ..............................................</p>
+                  </div>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 9.2pt;">
+                    <tr><td style="width: 7%; vertical-align: top;">V.</td><td style="width: 36%; vertical-align: top;">Tiba di</td><td style="width: 4%; vertical-align: top;">:</td><td>Kantor Desa Selasari</td></tr>
+                    <tr><td></td><td>Pada Tanggal</td><td>:</td><td x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_kembali)"></td></tr>
+                  </table>
+                  <div style="margin-top: 5px; padding-left: 18px; line-height: 1.25;">
+                    <p x-show="activeTugasRecord.ttd_delegasi === 'SEKDES'">a.n. Kepala Desa Selasari</p>
+                    <p x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? 'Sekretaris Desa,' : 'Kepala Desa Selasari,'"></p>
+                    <div style="height: 1.0cm;"></div>
+                    <p style="font-weight: bold;">
+                      <span style="text-decoration: underline;"
+                            x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? ($store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK') : ($store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.')"></span>
+                    </p>
+                  </div>
+                </td>
+                <td style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  <p style="text-align: justify; line-height: 1.25;">
+                    Telah diperiksa dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.
+                  </p>
+                </td>
+              </tr>
+
+              <tr>
+                <td colspan="2" style="border: 1px solid #000; padding: 5px; vertical-align: top;">
+                  VI. Catatan Lain-Lain :
+                </td>
+              </tr>
+
+              <tr>
+                <td colspan="2" style="border: 1px solid #000; padding: 5px; vertical-align: top; text-align: justify; line-height: 1.25;">
+                  VII. PERHATIAN :<br>
+                  PPK / Kepala Desa yang menerbitkan SPD, pegawai yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Negara/Desa apabila negara/desa menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.
+                </td>
+              </tr>
+            </table>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-top: 10px; page-break-inside: avoid; break-inside: avoid;">
+              <tr>
+                <td style="width: 52%;"></td>
+                <td style="width: 48%; vertical-align: top; text-align: left;">
+                  <div style="line-height: 1.3;">
+                    <p>Pejabat Pembuat Komitmen</p>
+                    <p x-show="activeTugasRecord.ttd_delegasi === 'SEKDES'">a.n. Kepala Desa Selasari</p>
+                    <p x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? 'Sekretaris Desa,' : 'Kepala Desa Selasari,'"></p>
+                    <div style="height: 1.4cm;"></div>
+                    <p style="font-weight: bold;">
+                      <span style="text-decoration: underline;"
+                            x-text="activeTugasRecord.ttd_delegasi === 'SEKDES' ? ($store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK') : ($store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.')"></span>
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <div class="doc-sheet-footer"
+               style="margin-top: 12px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+            <span>Dokumen ini dicetak dari DIGARSARI</span>
+          </div>
+        </div>
+
+        <!-- HALAMAN 4 : NOTA DINAS (LAPORAN HASIL PERJALANAN DINAS) -->
+        <div x-show="activePrintDoc === 'ALL' || activePrintDoc === 'LAPORAN'"
+             class="print-f4-page spd-sheet-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] min-h-[330.2mm] mx-auto flex flex-col justify-between"
+             style="font-family: Arial, sans-serif; font-size: 12pt; padding: 0.35in 0.55in 0.4in 0.65in; box-sizing: border-box; color: #000;">
+          <div style="flex: 1; display: flex; flex-direction: column;">
+            <div class="kop-surat-placeholder"></div>
+
+            <div style="text-align: center; font-size: 12pt; font-weight: bold; text-decoration: underline; margin-top: 6px; margin-bottom: 12px;">
+              NOTA DINAS
+            </div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 12pt; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 12px;">
+              <tr><td style="width: 18%; padding: 2px 0; vertical-align: top;">Yth.</td><td style="width: 3%; padding: 2px 0; vertical-align: top;">:</td><td style="width: 79%; padding: 2px 0; vertical-align: top;">Kepala Desa Selasari</td></tr>
+              <tr><td style="padding: 2px 0; vertical-align: top;">Dari</td><td style="padding: 2px 0; vertical-align: top;">:</td><td style="padding: 2px 0; vertical-align: top;" x-text="activeTugasRecord.pelaksana_utama + (activeTugasRecord.pelaksana_jabatan ? ' (' + activeTugasRecord.pelaksana_jabatan + ')' : '')"></td></tr>
+              <tr><td style="padding: 2px 0; vertical-align: top;">Tanggal</td><td style="padding: 2px 0; vertical-align: top;">:</td><td style="padding: 2px 0; vertical-align: top;" x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_kembali || activeTugasRecord.tgl_spt)"></td></tr>
+              <tr><td style="padding: 2px 0; vertical-align: top;">Nomor</td><td style="padding: 2px 0; vertical-align: top;">:</td><td style="padding: 2px 0; vertical-align: top;" x-text="String(activeTugasRecord.nomor_spt || '').replace('SPT', 'ND')"></td></tr>
+              <tr><td style="padding: 2px 0; vertical-align: top;">Sifat</td><td style="padding: 2px 0; vertical-align: top;">:</td><td style="padding: 2px 0; vertical-align: top;">Biasa</td></tr>
+              <tr><td style="padding: 2px 0; vertical-align: top;">Lampiran</td><td style="padding: 2px 0; vertical-align: top;">:</td><td style="padding: 2px 0; vertical-align: top;">1 (satu) berkas</td></tr>
+              <tr><td style="padding: 2px 0 6px 0; vertical-align: top;">Hal</td><td style="padding: 2px 0 6px 0; vertical-align: top;">:</td><td style="padding: 2px 0 6px 0; vertical-align: top; font-weight: normal;">Laporan Hasil Perjalanan Dinas</td></tr>
+            </table>
+
+            <div style="text-align: justify; line-height: 1.45; flex: 1; display: flex; flex-direction: column;">
+              <p style="margin-bottom: 8px; text-indent: 1cm;">
+                Disampaikan dengan hormat, berdasarkan Surat Tugas Nomor
+                <strong x-text="activeTugasRecord.nomor_spt"></strong> tanggal
+                <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(activeTugasRecord.tgl_spt)"></span>, bersama ini kami laporkan hasil pelaksanaan perjalanan dinas sebagai berikut:
+              </p>
+
+              <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-bottom: 10px;">
+                <tr>
+                  <td style="width: 28%; padding: 2px 0; vertical-align: top;">1. Kegiatan / Tujuan</td>
+                  <td style="width: 3%; padding: 2px 0; vertical-align: top;">:</td>
+                  <td style="width: 69%; padding: 2px 0; vertical-align: top;" x-text="activeTugasRecord.maksud_tugas"></td>
+                </tr>
+                <tr>
+                  <td style="padding: 2px 0; vertical-align: top;">2. Hari / Tanggal</td>
+                  <td style="padding: 2px 0; vertical-align: top;">:</td>
+                  <td style="padding: 2px 0; vertical-align: top;" x-text="formatHariTanggalTugas(activeTugasRecord)"></td>
+                </tr>
+                <tr>
+                  <td style="padding: 2px 0; vertical-align: top;">3. Tempat</td>
+                  <td style="padding: 2px 0; vertical-align: top;">:</td>
+                  <td style="padding: 2px 0; vertical-align: top;" x-text="activeTugasRecord.tempat_tujuan || '-'"></td>
+                </tr>
+                <tr>
+                  <td style="padding: 2px 0; vertical-align: top;">4. Pelaksana Tugas</td>
+                  <td style="padding: 2px 0; vertical-align: top;">:</td>
+                  <td style="padding: 2px 0; vertical-align: top;">
+                    <div x-text="'1. ' + activeTugasRecord.pelaksana_utama + (activeTugasRecord.pelaksana_jabatan ? ' (' + activeTugasRecord.pelaksana_jabatan + ')' : '')"></div>
+                    <template x-for="(pg, i) in (activeTugasRecord.pengikut || [])" :key="i">
+                      <div x-text="(i + 2) + '. ' + pg.nama + (pg.jabatan ? ' (' + pg.jabatan + ')' : '')"></div>
+                    </template>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="font-weight: normal; margin-bottom: 4px;">5. Hasil Pelaksanaan Kegiatan :</p>
+
+              <template x-if="activeTugasRecord.hasil_kegiatan">
+                <div style="flex: 1; white-space: pre-line; margin-top: 2px; margin-bottom: 10px;" x-text="activeTugasRecord.hasil_kegiatan"></div>
+              </template>
+
+              <template x-if="!activeTugasRecord.hasil_kegiatan">
+                <div style="flex: 1; display: flex; flex-direction: column; justify-content: space-between; margin-top: 2px; margin-bottom: 10px;">
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                  <div style="border-bottom: 1px dotted #000; height: 22px;"></div>
+                </div>
+              </template>
+
+              <p style="margin-top: 4px; text-indent: 1cm;">
+                Demikian laporan hasil perjalanan dinas ini kami sampaikan, atas perhatian dan perkenan Bapak kami ucapkan terima kasih.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 12pt; margin-top: 8px;">
+              <tr>
+                <td style="width: 52%;"></td>
+                <td style="width: 48%; vertical-align: top; text-align: left;">
+                  <div style="line-height: 1.3;">
+                    <p>Pelaksana Tugas,</p>
+                    <p x-text="activeTugasRecord.pelaksana_jabatan || '-'"></p>
+                    <div style="height: 1.5cm;"></div>
+                    <p style="font-weight: bold;">
+                      <span style="text-decoration: underline;" x-text="activeTugasRecord.pelaksana_utama"></span>
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            </table>
+
+            <div class="doc-sheet-footer"
+                 style="margin-top: 12px; padding-top: 6px; border-top: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 8pt; color: #64748b;">
+              <span>Dokumen ini dicetak dari DIGARSARI</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </template>
+  </div>
+
+  <!-- SUB-TAB 4: MASTER PELAKSANA TUGAS (PEGAWAI) -->
+  <div id="tugas-subpanel-pelaksana" x-show="subTab === 'PELAKSANA'" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div x-show="$store.app.canMutate"
+         class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs h-fit">
+      <h3 class="text-sm font-black uppercase text-slate-800 dark:text-white mb-4"
+          x-text="formPegawai.id ? 'Edit Pelaksana Tugas' : 'Tambah Pelaksana Tugas Baru'"></h3>
+      <form @submit.prevent="submitPegawai()" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap &amp; Gelar</label>
+          <input type="text" x-model="formPegawai.nama" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Jabatan Perangkat / Lembaga Desa</label>
+          <input type="text" x-model="formPegawai.jabatan" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Lahir (Opsional)</label>
+          <input type="date" x-model="formPegawai.tgl_lahir" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+        </div>
+        <div class="pt-2 flex gap-2">
+          <button type="submit" :disabled="submittingPegawai" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer">
+            Simpan
+          </button>
+          <button type="button" x-show="formPegawai.id" @click="formPegawai = { id: '', nama: '', jabatan: '', tgl_lahir: '' }" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">
+            Batal
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div :class="$store.app.canMutate ? 'lg:col-span-2' : 'lg:col-span-3'"
+         class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead>
+          <tr class="bg-slate-50 dark:bg-slate-800 font-bold uppercase text-slate-500 border-b border-slate-200">
+            <th class="py-3 px-4">No.</th>
+            <th class="py-3 px-4">Nama Lengkap</th>
+            <th class="py-3 px-4">Jabatan</th>
+            <th class="py-3 px-4 text-right" x-show="$store.app.canMutate">Aksi</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          <template x-for="(peg, idx) in ($store.app.pegawaiList || [])" :key="peg.id">
+            <tr>
+              <td class="py-3 px-4 font-bold" x-text="idx + 1"></td>
+              <td class="py-3 px-4 font-bold text-slate-800 dark:text-white" x-text="peg.nama"></td>
+              <td class="py-3 px-4 text-slate-600 dark:text-slate-300" x-text="peg.jabatan"></td>
+              <td class="py-3 px-4 text-right" x-show="$store.app.canMutate">
+                <button type="button" @click="formPegawai = Object.assign({}, peg)" class="p-1 text-amber-600 hover:bg-amber-50 rounded cursor-pointer">
+                  <span class="material-symbols-outlined text-[17px]">edit</span>
+                </button>
+                <button type="button" @click="deletePegawai(peg)" class="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer">
+                  <span class="material-symbols-outlined text-[17px]">delete</span>
+                </button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  'use strict';
+
+  function normalizeKlasifikasiItem(it, idx) {
+    if (!it || typeof it !== 'object') return null;
+    var code = String(it.code || it.kode || '').trim().toUpperCase();
+    if (!code) return null;
+    var uraian = String(it.uraian || '').trim();
+    var label = String(it.label || '').trim();
+    if (!label) {
+      label = uraian ? (code + ' — ' + uraian) : code;
+    }
+    return {
+      id: it.id || ('KLS-' + idx),
+      code: code,
+      label: label,
+      ref: String(it.ref || it.rujukan || '').trim()
+    };
+  }
+
+  window.suratTugasModule = function () {
+    var todayStr = new Date().toISOString().split('T')[0];
+
+    return {
+      subTab: 'REKAP',
+      activeTugasId: '',
+      activePrintDoc: 'SPT',
+      searchTugas: '',
+      filterBulanRekap: 'ALL',
+      filterTanggalMulai: '',
+      filterTanggalAkhir: '',
+      tanggalTtdRekap: todayStr,
+      submittingTugas: false,
+      submittingPegawai: false,
+      klasifikasiTugasSearch: '',
+      localKlasifikasiList: [],
+      fallbackKlasifikasiTugasOptions: [
+        { code: 'RT.01.01', label: 'RT.01.01 — Perjalanan Dinas Pimpinan: Dalam Negeri', ref: 'Perbup Pangandaran 35.A/2018' },
+        { code: 'KP.03.01.01', label: 'KP.03.01.01 — Pembinaan Karir: Surat Perintah/Surat Tugas/SK/Surat Ijin', ref: 'Perbup Pangandaran 35.A/2018' },
+        { code: 'KP.11.01', label: 'KP.11.01 — Administrasi Pegawai: Surat Perintah Dinas/Surat Tugas', ref: 'Perbup Pangandaran 35.A/2018' },
+        { code: '000.1.2', label: '000.1.2 — Perjalanan Dinas Dalam Negeri', ref: 'Permendagri 83/2022' }
+      ],
+
+      formTugas: {
+        id: '',
+        no_urut: '',
+        sumber_dasar: 'INSTRUKSI_KADES',
+        id_surat_masuk: '',
+        dasar_tugas: 'Perintah Lisan / Disposisi Kepala Desa Selasari',
+        kode_klasifikasi: 'RT.01.01',
+        nomor_spt: '',
+        tgl_spt: todayStr,
+        maksud_tugas: '',
+        tgl_berangkat: todayStr,
+        tgl_kembali: todayStr,
+        waktu_kegiatan: '08.00 WIB s.d selesai',
+        tempat_berangkat: 'Kantor Desa Selasari',
+        tempat_tujuan: '',
+        alat_angkutan: 'Kendaraan Pribadi / Roda Dua',
+        pelaksana_utama: '',
+        pelaksana_jabatan: '',
+        pelaksana_tgl_lahir: '',
+        pengikut: [],
+        ttd_delegasi: 'KADES',
+        hasil_kegiatan: '',
+        expected_updated_at: ''
+      },
+
+      formPegawai: {
+        id: '',
+        nama: '',
+        jabatan: '',
+        tgl_lahir: ''
+      },
+
+      get klasifikasiTugasOptions() {
+        var store = this.$store && this.$store.app;
+        var raw = (store && Array.isArray(store.klasifikasiCatalog) && store.klasifikasiCatalog.length > 0)
+          ? store.klasifikasiCatalog
+          : ((store && Array.isArray(store.klasifikasiList) && store.klasifikasiList.length > 0)
+            ? store.klasifikasiList
+            : this.localKlasifikasiList);
+        var normalized = (raw || []).map(normalizeKlasifikasiItem).filter(Boolean);
+        var baseList = (normalized.length > 0 ? normalized : this.fallbackKlasifikasiTugasOptions).slice();
+
+        var currentCode = String((this.formTugas && this.formTugas.kode_klasifikasi) || '').trim();
+        if (currentCode && !baseList.some(function (it) { return it.code === currentCode; })) {
+          baseList.unshift({ code: currentCode, label: currentCode + ' — Kode Kustom / Tersimpan', ref: 'Input Manual' });
+        }
+        var q = String(this.klasifikasiTugasSearch || '').trim().toLowerCase();
+        if (!q) return baseList;
+        return baseList.filter(function (it) {
+          return (it.code + ' ' + it.label + ' ' + (it.ref || '')).toLowerCase().indexOf(q) !== -1;
+        });
+      },
+
+      init: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        this.loadKlasifikasiCatalogTugas();
+
+        window.addEventListener('digarsari:klasifikasi-updated', function (e) {
+          if (e && Array.isArray(e.detail)) {
+            self.localKlasifikasiList = e.detail;
+          }
+        });
+
+        window.addEventListener('digarsari:create-spt-from-sm', function (e) {
+          self.resetFormTugas();
+          if (e.detail) {
+            self.formTugas.sumber_dasar = 'SURAT_MASUK';
+            self.formTugas.id_surat_masuk = e.detail.id || '';
+            self.formTugas.dasar_tugas = 'Surat dari ' + (e.detail.pihak || '-') + ' Nomor ' + (e.detail.no_surat || '-') + ' perihal ' + (e.detail.ringkasan || '-');
+            self.formTugas.maksud_tugas = 'Menghadiri / Melaksanakan ' + (e.detail.ringkasan || '');
+            var meta = e.detail.metadata || {};
+            if (meta.tgl_acara) {
+              self.formTugas.tgl_berangkat = meta.tgl_acara;
+              self.formTugas.tgl_kembali = meta.tgl_acara;
+            }
+            if (meta.tempat_acara) {
+              self.formTugas.tempat_tujuan = meta.tempat_acara;
+            }
+          }
+          self.subTab = 'FORM';
+          if (store) store.navTo('tugas');
+        });
+
+        window.addEventListener('digarsari:edit-tugas', function (e) {
+          var detail = (e && e.detail) || {};
+          var targetTugas = detail.tugas || window.__pendingEditTugasObj || null;
+          var targetId = String(detail.id || (targetTugas && targetTugas.id) || window.__pendingEditTugasId || '').trim();
+
+          if (targetId && store && Array.isArray(store.tugasList)) {
+            var latestTugas = store.tugasList.find(function (t) { return String(t.id) === targetId; });
+            if (latestTugas) targetTugas = latestTugas;
+          }
+
+          if (targetTugas) {
+            if (store) store.navTo('tugas');
+            self.editTugas(targetTugas);
+          }
+          window.__pendingEditTugasId = '';
+          window.__pendingEditTugasObj = null;
+        });
+
+        if (window.__pendingEditTugasObj || window.__pendingEditTugasId) {
+          var initId = String(window.__pendingEditTugasId || (window.__pendingEditTugasObj && window.__pendingEditTugasObj.id) || '').trim();
+          var initObj = window.__pendingEditTugasObj || (((store && store.tugasList) || []).find(function (t) { return String(t.id) === initId; }) || null);
+          if (initObj) {
+            self.editTugas(initObj);
+            window.__pendingEditTugasId = '';
+            window.__pendingEditTugasObj = null;
+          }
+        }
+
+        window.addEventListener('digarsari:open-tugas-doc', function (e) {
+          var detail = (e && e.detail) || {};
+          var targetTugas = detail.tugas || window.__pendingOpenTugasObj || null;
+          var targetId = String(detail.id || (targetTugas && targetTugas.id) || window.__pendingOpenTugasId || '').trim();
+
+          if (!targetTugas && targetId && store && Array.isArray(store.tugasList)) {
+            targetTugas = store.tugasList.find(function (t) { return String(t.id) === targetId; }) || null;
+          }
+
+          if (store) store.navTo('tugas');
+          self.subTab = 'DOKUMEN';
+          if (targetId) self.activeTugasId = targetId;
+          else if (targetTugas && targetTugas.id) self.activeTugasId = String(targetTugas.id);
+
+          window.__pendingOpenTugasId = '';
+          window.__pendingOpenTugasObj = null;
+        });
+      },
+
+      loadKlasifikasiCatalogTugas: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        if (store && typeof store.loadKlasifikasiCatalog === 'function') {
+          store.loadKlasifikasiCatalog().then(function (items) {
+            if (Array.isArray(items)) self.localKlasifikasiList = items;
+          });
+          return;
+        }
+        if (typeof window.callApi !== 'function') return;
+        window.callApi('klasifikasi:list', { includeInactive: false }, { silent: true })
+          .then(function (res) {
+            if (res && res.success) {
+              var items = Array.isArray(res.items) ? res.items : (Array.isArray(res.rows) ? res.rows : []);
+              self.localKlasifikasiList = items;
+              if (store) store.klasifikasiCatalog = items;
+            }
+          })
+          .catch(function () {});
+      },
+
+      get filteredTugas() {
+        var store = this.$store && this.$store.app;
+        var q = String(this.searchTugas || '').toLowerCase().trim();
+        var month = this.filterBulanRekap || 'ALL';
+        var start = this.filterTanggalMulai || '';
+        var end = this.filterTanggalAkhir || '';
+        var selectedYear = String((store && store.selectedYear) || 'ALL');
+        return ((store && store.tugasList) || []).filter(function (t) {
+          var date = window.DIGARSARI_COMPAT
+            ? window.DIGARSARI_COMPAT.formatDateISO(t.tgl_berangkat || t.tgl_spt)
+            : String(t.tgl_berangkat || t.tgl_spt || '').slice(0, 10);
+          if (selectedYear !== 'ALL' && date && date.slice(0, 4) !== selectedYear) return false;
+          if (month !== 'ALL' && (!date || date.slice(5, 7) !== month)) return false;
+          if (start && (!date || date < start)) return false;
+          if (end && (!date || date > end)) return false;
+          if (!q) return true;
+          return String(t.nomor_spt || '').toLowerCase().indexOf(q) !== -1 ||
+            String(t.pelaksana_utama || '').toLowerCase().indexOf(q) !== -1 ||
+            String(t.maksud_tugas || '').toLowerCase().indexOf(q) !== -1 ||
+            String(t.tempat_tujuan || '').toLowerCase().indexOf(q) !== -1;
+        }).slice().sort(function (a, b) {
+          var da = String(a.tgl_berangkat || a.tgl_spt || '');
+          var db = String(b.tgl_berangkat || b.tgl_spt || '');
+          return da.localeCompare(db) || (parseInt(a.no_urut || '0', 10) - parseInt(b.no_urut || '0', 10));
+        });
+      },
+
+      get rekapTugasRows() {
+        var rows = [];
+        this.filteredTugas.forEach(function (item) {
+          var people = [];
+          if (item.pelaksana_utama) people.push({ nama: item.pelaksana_utama, jabatan: item.pelaksana_jabatan || '' });
+          if (Array.isArray(item.pengikut)) {
+            item.pengikut.forEach(function (person) {
+              if (person && person.nama) people.push({ nama: person.nama, jabatan: person.jabatan || person.keterangan || '' });
+            });
+          }
+          if (!people.length) people.push({ nama: '-', jabatan: '' });
+          people.forEach(function (person, idx) {
+            var startDate = window.DIGARSARI_UTILS.formatDateShort(item.tgl_berangkat);
+            var endDate = window.DIGARSARI_UTILS.formatDateShort(item.tgl_kembali);
+            var range = (!endDate || endDate === '-' || endDate === startDate) ? startDate : (startDate + ' s.d. ' + endDate);
+            var details = [];
+            if (item.nomor_spt) details.push('No. SPT: ' + item.nomor_spt);
+            if (item.tempat_tujuan) details.push('Tujuan: ' + item.tempat_tujuan);
+            if (item.alat_angkutan) details.push('Angkutan: ' + item.alat_angkutan);
+            rows.push({
+              item: item,
+              person: person,
+              first: idx === 0,
+              rowSpan: people.length,
+              no: rows.length + 1,
+              dateRange: range,
+              details: details.join(' | ') || '-'
+            });
+          });
+        });
+        return rows;
+      },
+
+      get rekapPeriodLabel() {
+        var store = this.$store && this.$store.app;
+        var yr = (store && store.selectedYear) || new Date().getFullYear();
+        if (this.filterTanggalMulai && this.filterTanggalAkhir) {
+          return 'PERIODE ' + window.DIGARSARI_UTILS.formatDateShort(this.filterTanggalMulai) + ' S.D. ' + window.DIGARSARI_UTILS.formatDateShort(this.filterTanggalAkhir);
+        }
+        if (this.filterBulanRekap !== 'ALL') {
+          var months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+          return months[parseInt(this.filterBulanRekap, 10) - 1].toUpperCase() + ' TAHUN ' + yr;
+        }
+        return 'TAHUN ' + yr;
+      },
+
+      resetRekapFilter: function () {
+        this.filterBulanRekap = 'ALL';
+        this.filterTanggalMulai = '';
+        this.filterTanggalAkhir = '';
+        this.searchTugas = '';
+      },
+
+      printRekapTugas: function () {
+        if (window.executeSafePrint) window.executeSafePrint('print-mode-spd-rekap-tugas');
+        else window.print();
+      },
+
+      get activeTugasRecord() {
+        var store = this.$store && this.$store.app;
+        var list = (store && store.tugasList) || [];
+        if (list.length === 0) return null;
+        var targetId = String(this.activeTugasId || '');
+        var found = targetId ? list.find(function (t) { return String(t.id) === targetId; }) : null;
+        return found || list[list.length - 1];
+      },
+
+      get kodeDesaTugas() {
+        var cfg = (this.$store && this.$store.app && this.$store.app.config) ? this.$store.app.config : {};
+        return String(cfg.KODE_DESA || '01.2006').trim() || '01.2006';
+      },
+
+      buildNomorSptPreview: function () {
+        var store = this.$store && this.$store.app;
+        var kode = String(this.formTugas.kode_klasifikasi || 'RT.01.01').trim().toUpperCase() || 'RT.01.01';
+        var rawUrut = String(this.formTugas.no_urut || '001').replace(/[^0-9]/g, '');
+        var numVal = parseInt(rawUrut || '1', 10);
+        var urut = ('00' + (isNaN(numVal) ? 1 : numVal)).slice(-3);
+        var kodeDesa = this.kodeDesaTugas;
+        var yrMatch = String(this.formTugas.tgl_spt || '').match(/^(\d{4})-/);
+        var tahun = yrMatch
+          ? yrMatch[1]
+          : (store && store.selectedYear && store.selectedYear !== 'ALL'
+            ? String(store.selectedYear)
+            : String(new Date().getFullYear()));
+        return kode + '/' + urut + '/' + kodeDesa + '/' + tahun;
+      },
+
+      applyNomorSptFormat: function () {
+        this.formTugas.nomor_spt = this.buildNomorSptPreview();
+      },
+
+      resetFormTugas: function () {
+        var store = this.$store && this.$store.app;
+        var today = new Date().toISOString().split('T')[0];
+        var nextNum = ('00' + (((store && store.tugasList) || []).length + 1)).slice(-3);
+        var yr = (store && store.selectedYear !== 'ALL') ? store.selectedYear : new Date().getFullYear();
+        this.klasifikasiTugasSearch = '';
+        this.formTugas = {
+          id: '',
+          no_urut: nextNum,
+          sumber_dasar: 'INSTRUKSI_KADES',
+          id_surat_masuk: '',
+          dasar_tugas: 'Perintah Tugas Kepala Desa Selasari',
+          kode_klasifikasi: 'RT.01.01',
+          nomor_spt: 'RT.01.01/' + nextNum + '/' + this.kodeDesaTugas + '/' + yr,
+          tgl_spt: today,
+          maksud_tugas: '',
+          tgl_berangkat: today,
+          tgl_kembali: today,
+          waktu_kegiatan: '08.00 WIB s.d selesai',
+          tempat_berangkat: 'Kantor Desa Selasari',
+          tempat_tujuan: '',
+          alat_angkutan: 'Kendaraan Pribadi / Roda Dua',
+          pelaksana_utama: '',
+          pelaksana_jabatan: '',
+          pelaksana_tgl_lahir: '',
+          pengikut: [],
+          ttd_delegasi: 'KADES',
+          hasil_kegiatan: '',
+          expected_updated_at: ''
+        };
+      },
+
+      editTugas: function (tgs) {
+        this.klasifikasiTugasSearch = '';
+        this.formTugas = JSON.parse(JSON.stringify(tgs));
+        this.formTugas.pengikut = Array.isArray(this.formTugas.pengikut) ? this.formTugas.pengikut : [];
+        var rawKode = String(tgs.kode_klasifikasi || (tgs.metadata && tgs.metadata.kode_klasifikasi) || '').trim();
+        if (!rawKode && tgs.nomor_spt) {
+          var mKode = String(tgs.nomor_spt).match(/(?:^|\/)(RT\.\d+(?:\.\d+)?|KP\.\d+(?:\.\d+)?|TU\.\d+(?:\.\d+)?|MD\.\d+(?:\.\d+)*|100\.\d+|400\.\d+|PDTT\.\d+)(?:\/|$)/i);
+          if (mKode) rawKode = mKode[1].toUpperCase();
+        }
+        this.formTugas.kode_klasifikasi = rawKode || 'RT.01.01';
+        this.formTugas.expected_updated_at = tgs.updated_stamp || '';
+        this.subTab = 'FORM';
+      },
+
+      onSelectSuratMasukDasar: function () {
+        var store = this.$store && this.$store.app;
+        var targetSmId = String(this.formTugas.id_surat_masuk || '');
+        var sm = ((store && store.suratMasukList) || []).find(function (item) {
+          return String(item.id) === targetSmId;
+        });
+        if (!sm) return;
+        this.formTugas.dasar_tugas = 'Surat dari ' + sm.pihak + ' Nomor ' + sm.no_surat + ' tanggal ' + window.DIGARSARI_UTILS.formatDateIndoLong(sm.tgl_surat) + ' perihal ' + sm.ringkasan;
+        if (!this.formTugas.maksud_tugas) {
+          this.formTugas.maksud_tugas = 'Menghadiri / Melaksanakan ' + sm.ringkasan;
+        }
+        var meta = sm.metadata || {};
+        if (meta.tgl_acara) {
+          this.formTugas.tgl_berangkat = meta.tgl_acara;
+          this.formTugas.tgl_kembali = meta.tgl_acara;
+        }
+        if (meta.tempat_acara) {
+          this.formTugas.tempat_tujuan = meta.tempat_acara;
+        }
+      },
+
+      onSelectPelaksanaUtama: function (namaPegawai) {
+        var store = this.$store && this.$store.app;
+        var peg = ((store && store.pegawaiList) || []).find(function (p) { return p.nama === namaPegawai; });
+        if (peg) {
+          this.formTugas.pelaksana_utama = peg.nama;
+          this.formTugas.pelaksana_jabatan = peg.jabatan;
+          this.formTugas.pelaksana_tgl_lahir = peg.tgl_lahir || '';
+        }
+      },
+
+      addPengikut: function () {
+        this.formTugas.pengikut.push({ nama: '', jabatan: '', tgl_lahir: '' });
+      },
+
+      onSelectPengikut: function (idx, namaPegawai) {
+        var store = this.$store && this.$store.app;
+        var peg = ((store && store.pegawaiList) || []).find(function (p) { return p.nama === namaPegawai; });
+        if (peg && this.formTugas.pengikut[idx]) {
+          this.formTugas.pengikut[idx].nama = peg.nama;
+          this.formTugas.pengikut[idx].jabatan = peg.jabatan;
+          this.formTugas.pengikut[idx].tgl_lahir = peg.tgl_lahir || '';
+        }
+      },
+
+      submitTugas: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.formTugas.nomor_spt.trim() || !this.formTugas.pelaksana_utama.trim() || !this.formTugas.maksud_tugas.trim()) {
+          if (store) store.notify('Nomor SPT, Pelaksana Utama, dan Maksud Tugas wajib diisi.', 'warning');
+          return;
+        }
+        this.submittingTugas = true;
+        try {
+          var payload = JSON.parse(JSON.stringify(this.formTugas));
+          payload.request_id = window.DIGARSARI_UTILS.generateRequestId('TGS');
+          var res = await window.callApi('tugas:save', payload, { loadingText: 'Menyimpan Surat Tugas (SPT)...' });
+          if (res && res.success) {
+            if (store) {
+              store.notify(res.message || 'Surat Tugas berhasil disimpan!', 'success');
+              await store.refreshAllData(true);
+            }
+            this.activeTugasId = res.id || this.activeTugasId || '';
+            this.subTab = 'DOKUMEN';
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan Surat Tugas.', 'error');
+          }
+        } finally {
+          this.submittingTugas = false;
+        }
+      },
+
+      deleteTugas: function (tgs) {
+        var store = this.$store && this.$store.app;
+        if (!store) return;
+        store.askConfirm({
+          title: 'Hapus Surat Tugas (SPT)?',
+          message: 'Surat Perintah Tugas nomor ' + tgs.nomor_spt + ' akan dihapus permanen. Lanjutkan?',
+          confirmText: 'Ya, Hapus',
+          danger: true,
+          onConfirm: function () {
+            window.callApi('tugas:delete', { id: tgs.id }, { loadingText: 'Menghapus Surat Tugas...' })
+              .then(function (res) {
+                if (res && res.success) {
+                  store.notify(res.message || 'Surat Tugas dihapus.', 'success');
+                  store.refreshAllData(true);
+                } else {
+                  store.notify((res && res.message) || 'Gagal menghapus.', 'error');
+                }
+              });
+          }
+        });
+      },
+
+      submitPegawai: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.formPegawai.nama.trim() || !this.formPegawai.jabatan.trim()) {
+          if (store) store.notify('Nama dan Jabatan pelaksana wajib diisi.', 'warning');
+          return;
+        }
+        this.submittingPegawai = true;
+        try {
+          var payload = Object.assign({}, this.formPegawai, {
+            request_id: window.DIGARSARI_UTILS.generateRequestId('PEG')
+          });
+          var res = await window.callApi('pegawai:save', payload, { loadingText: 'Menyimpan data pelaksana...' });
+          if (res && res.success) {
+            if (store) store.notify(res.message || 'Data pelaksana tersimpan!', 'success');
+            this.formPegawai = { id: '', nama: '', jabatan: '', tgl_lahir: '' };
+            if (store) await store.refreshAllData(true);
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan pelaksana.', 'error');
+          }
+        } finally {
+          this.submittingPegawai = false;
+        }
+      },
+
+      deletePegawai: function (peg) {
+        var store = this.$store && this.$store.app;
+        if (!store) return;
+        store.askConfirm({
+          title: 'Hapus Data Pelaksana?',
+          message: 'Hapus data ' + peg.nama + ' dari daftar master perangkat/pelaksana tugas?',
+          confirmText: 'Hapus',
+          danger: true,
+          onConfirm: function () {
+            window.callApi('pegawai:delete', { id: peg.id }, { loadingText: 'Menghapus data...' })
+              .then(function (res) {
+                if (res && res.success) {
+                  store.notify(res.message, 'success');
+                  store.refreshAllData(true);
+                } else {
+                  store.notify(res.message, 'error');
+                }
+              });
+          }
+        });
+      },
+
+      printTugasDoc: function () {
+        if (window.executeSafePrint) window.executeSafePrint('print-mode-tugas');
+        else window.print();
+      },
+
+      normalizeDateIsoTugas: function (val) {
+        if (!val) return '';
+        if (val instanceof Date && !isNaN(val.getTime())) {
+          return val.getFullYear() + '-' + ('0' + (val.getMonth() + 1)).slice(-2) + '-' + ('0' + val.getDate()).slice(-2);
+        }
+        var str = String(val).trim();
+        if (!str || str === '-') return '';
+        var mIso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (mIso) return mIso[1] + '-' + mIso[2] + '-' + mIso[3];
+        var mIndo = str.match(/^(\d{2})-(\d{2})-(\d{4})/);
+        if (mIndo) return mIndo[3] + '-' + mIndo[2] + '-' + mIndo[1];
+        var parsed = new Date(str);
+        if (!isNaN(parsed.getTime())) {
+          return parsed.getFullYear() + '-' + ('0' + (parsed.getMonth() + 1)).slice(-2) + '-' + ('0' + parsed.getDate()).slice(-2);
+        }
+        return '';
+      },
+
+      formatTanggalIndoBersih: function (val) {
+        var iso = this.normalizeDateIsoTugas(val);
+        if (!iso) {
+          var raw = String(val || '').trim();
+          return raw && raw.indexOf('GMT') === -1 ? raw : '-';
+        }
+        var parts = iso.split('-');
+        var bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        var idxBln = parseInt(parts[1], 10) - 1;
+        return parseInt(parts[2], 10) + ' ' + (bulanList[idxBln] || parts[1]) + ' ' + parts[0];
+      },
+
+      isMultiDayTugas: function (tgs) {
+        if (!tgs) return false;
+        var iso1 = this.normalizeDateIsoTugas(tgs.tgl_berangkat);
+        var iso2 = this.normalizeDateIsoTugas(tgs.tgl_kembali);
+        return Boolean(iso1 && iso2 && iso2 > iso1);
+      },
+
+      formatHariNamaIndo: function (isoStr) {
+        if (!isoStr) return '';
+        var p = isoStr.split('-');
+        if (p.length !== 3) return '';
+        var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+        if (isNaN(d.getTime())) return '';
+        var hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        return hariList[d.getDay()];
+      },
+
+      formatHariTanggalTugas: function (tgs) {
+        if (!tgs) return '-';
+        var iso1 = this.normalizeDateIsoTugas(tgs.tgl_berangkat);
+        var iso2 = this.normalizeDateIsoTugas(tgs.tgl_kembali);
+        var t1 = this.formatTanggalIndoBersih(iso1 || tgs.tgl_berangkat);
+        var t2 = this.formatTanggalIndoBersih(iso2 || tgs.tgl_kembali);
+        var hari1 = this.formatHariNamaIndo(iso1);
+        var hari2 = this.formatHariNamaIndo(iso2);
+
+        if (!iso2 || iso1 === iso2 || t2 === '-' || t1 === t2) {
+          return (hari1 ? hari1 + ', ' : '') + t1;
+        }
+        return (hari1 ? hari1 + ', ' : '') + t1 + ' s.d. ' + (hari2 ? hari2 + ', ' : '') + t2;
+      },
+
+      hitungLamaTugas: function (tgs) {
+        if (!tgs || !tgs.tgl_berangkat) return '1 (satu) Hari';
+        var iso1 = this.normalizeDateIsoTugas(tgs.tgl_berangkat);
+        var iso2 = this.normalizeDateIsoTugas(tgs.tgl_kembali || tgs.tgl_berangkat);
+        if (!iso1 || !iso2) return '1 (satu) Hari';
+        var p1 = iso1.split('-');
+        var p2 = iso2.split('-');
+        var d1 = new Date(parseInt(p1[0], 10), parseInt(p1[1], 10) - 1, parseInt(p1[2], 10));
+        var d2 = new Date(parseInt(p2[0], 10), parseInt(p2[1], 10) - 1, parseInt(p2[2], 10));
+        if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return '1 (satu) Hari';
+        var diff = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+        var terbilang = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh'];
+        return diff + ' (' + (terbilang[diff] || diff) + ') Hari';
+      },
+
+      extractKodeNoSpt: function (nomor) {
+        var m = String(nomor || '').match(/\/(\d+)/);
+        return m ? String(parseInt(m[1], 10)) : '01';
+      }
+    };
+  };
+
+  document.addEventListener('alpine:init', function () {
+    if (window.Alpine && typeof window.Alpine.data === 'function') {
+      window.Alpine.data('suratTugasModule', window.suratTugasModule);
+    }
+  });
+})();
+</script>

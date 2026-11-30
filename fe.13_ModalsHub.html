@@ -1,0 +1,936 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — fe.13_ModalsHub.html (Layer 4: Shared Modals & Document Hub)  -->
+<!-- Mencakup:                                                                 -->
+<!-- 1. Modal Pratinjau Berkas Google Drive (PDF / Gambar / Tautan Eksternal)  -->
+<!-- 2. Modal Penjelajah Berkas DIGARSARI_ARCHIVE (Drive File Picker)          -->
+<!-- 3. Cross-Module Document Hub (Surat Masuk <-> SPT <-> BA <-> Dokumentasi) -->
+<!-- ========================================================================= -->
+
+<div x-data="{
+  /* --- State 1: Document Preview Modal --- */
+  previewModal: {
+    open: false,
+    fileId: '',
+    url: '',
+    title: ''
+  },
+
+  /* --- State 2: Drive File Picker Modal --- */
+  drivePicker: {
+    open: false,
+    loading: false,
+    searchQuery: '',
+    currentFolderId: '',
+    currentFolderName: 'DIGARSARI_ARCHIVE',
+    folderStack: [],
+    folders: [],
+    files: [],
+    onSelectCallback: null
+  },
+
+  _notify(msg, type) {
+    var store = (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+    if (store && typeof store.notify === 'function') {
+      store.notify(msg, type || 'info');
+    } else if (msg) {
+      console.log('[' + (type || 'info').toUpperCase() + '] ' + msg);
+    }
+  },
+
+  init() {
+    var self = this;
+
+    // Global bridge untuk pratinjau berkas Google Drive dari modul manapun
+    window.openDocPreviewModal = function (fileId, title, customUrl) {
+      var cleanId = String(fileId || '').trim();
+      var cleanUrl = String(customUrl || '').trim();
+      if (!cleanId && !cleanUrl) {
+        self._notify('Berkas digital tidak tersedia untuk dokumen ini.', 'warning');
+        return;
+      }
+      self.previewModal = {
+        open: true,
+        fileId: cleanId,
+        url: cleanUrl || (cleanId ? ('https://drive.google.com/file/d/' + encodeURIComponent(cleanId) + '/view') : ''),
+        title: title || 'Pratinjau Dokumen Arsip'
+      };
+    };
+
+    window.openPreviewModal = function (opts) {
+      opts = opts || {};
+      window.openDocPreviewModal(opts.fileId || '', opts.title || 'Pratinjau Dokumen Arsip', opts.url || '');
+    };
+
+    // Global bridge untuk penjelajah berkas Google Drive
+    window.openDrivePickerModal = function (callback) {
+      self.drivePicker.open = true;
+      self.drivePicker.searchQuery = '';
+      self.drivePicker.folderStack = [];
+      self.drivePicker.onSelectCallback = typeof callback === 'function' ? callback : null;
+      self.loadDriveFolder('', false);
+    };
+  },
+
+  /* --- Methods: Drive Picker --- */
+  loadDriveFolder(folderId, pushName) {
+    var self = this;
+    this.drivePicker.loading = true;
+    callApi('drive:listFiles', {
+      folderId: folderId || '',
+      queryText: this.drivePicker.searchQuery
+    }, { silent: true })
+      .then(function (res) {
+        self.drivePicker.loading = false;
+        if (res && res.success) {
+          if (pushName && self.drivePicker.currentFolderId) {
+            self.drivePicker.folderStack.push({
+              id: self.drivePicker.currentFolderId,
+              name: self.drivePicker.currentFolderName
+            });
+          }
+          self.drivePicker.currentFolderId = res.currentFolderId || '';
+          self.drivePicker.currentFolderName = res.currentFolderName || 'DIGARSARI_ARCHIVE';
+          self.drivePicker.folders = Array.isArray(res.folders) ? res.folders : [];
+          self.drivePicker.files = Array.isArray(res.files) ? res.files : [];
+        } else {
+          self._notify((res && res.message) || 'Gagal memuat folder Drive.', 'error');
+        }
+      })
+      .catch(function () {
+        self.drivePicker.loading = false;
+      });
+  },
+
+  navigateDriveUp() {
+    if (this.drivePicker.folderStack.length === 0) return;
+    var parent = this.drivePicker.folderStack.pop();
+    this.loadDriveFolder(parent.id, false);
+  },
+
+  selectDriveFile(file) {
+    if (!file) return;
+    if (typeof this.drivePicker.onSelectCallback === 'function') {
+      this.drivePicker.onSelectCallback(file);
+    }
+    this.drivePicker.open = false;
+  }
+}" @keydown.escape.window="if (previewModal.open) previewModal.open = false; if (drivePicker.open) drivePicker.open = false;">
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: PRATINJAU DOKUMEN GOOGLE DRIVE                               -->
+  <!-- ===================================================================== -->
+  <div x-show="previewModal.open" x-transition.opacity style="display: none;"
+    class="fixed inset-0 z-[9980] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 no-print">
+    <div @click.away="previewModal.open = false"
+      class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-5xl h-[88vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="material-symbols-outlined text-indigo-600">description</span>
+          <h3 class="text-sm font-black text-slate-900 dark:text-white truncate" x-text="previewModal.title"></h3>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a x-show="previewModal.url || previewModal.fileId"
+            :href="previewModal.url || ('https://drive.google.com/file/d/' + encodeURIComponent(previewModal.fileId) + '/view')"
+            target="_blank" rel="noopener noreferrer"
+            class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold flex items-center gap-1">
+            <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+            <span>Buka di Drive</span>
+          </a>
+          <button type="button"
+                  @click="previewModal.open = false"
+                  class="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 bg-slate-100 dark:bg-slate-950 relative">
+        <iframe x-show="previewModal.open && previewModal.fileId"
+          :src="previewModal.fileId ? ('https://drive.google.com/file/d/' + encodeURIComponent(previewModal.fileId) + '/preview') : ''"
+          class="w-full h-full border-0" allow="autoplay"></iframe>
+        <div x-show="previewModal.open && !previewModal.fileId && previewModal.url"
+          class="h-full flex flex-col items-center justify-center p-6 text-center text-xs text-slate-500 gap-3">
+          <span class="material-symbols-outlined text-4xl text-slate-400">link</span>
+          <p>Pratinjau tersemat hanya mendukung File ID Google Drive. Klik tombol <strong>Buka di Drive</strong> untuk melihat tautan eksternal.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: PENJELAJAH BERKAS GOOGLE DRIVE (DIGARSARI_ARCHIVE)           -->
+  <!-- ===================================================================== -->
+  <div x-show="drivePicker.open" x-transition.opacity style="display: none;"
+    class="fixed inset-0 z-[9985] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div @click.away="drivePicker.open = false"
+      class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-black text-slate-900 dark:text-white">Pilih Berkas dari DIGARSARI_ARCHIVE</h3>
+          <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+            <span class="material-symbols-outlined text-[15px] text-amber-500">folder</span>
+            <span class="font-bold" x-text="drivePicker.currentFolderName"></span>
+          </p>
+        </div>
+        <button type="button" @click="drivePicker.open = false" class="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <!-- Bar Navigasi & Pencarian Drive -->
+      <div
+        class="px-6 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+        <button type="button"
+                x-show="drivePicker.folderStack.length > 0"
+                @click="navigateDriveUp()"
+                class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+          <span class="material-symbols-outlined text-[16px]">arrow_upward</span>
+          <span>Naik</span>
+        </button>
+
+        <div class="relative flex-1">
+          <span class="material-symbols-outlined text-slate-400 text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+          <input type="text"
+                 x-model="drivePicker.searchQuery"
+                 @keyup.enter="loadDriveFolder(drivePicker.currentFolderId, false)"
+                 placeholder="Filter nama berkas di folder ini..."
+                 class="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+        </div>
+
+        <button type="button"
+                @click="loadDriveFolder(drivePicker.currentFolderId, false)"
+                class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+          Cari
+        </button>
+      </div>
+
+      <!-- Daftar Folder & File -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-2">
+        <div x-show="drivePicker.loading" class="py-10 text-center text-xs text-slate-400">
+          Memuat isi folder Google Drive...
+        </div>
+
+        <template x-if="!drivePicker.loading && drivePicker.folders.length === 0 && drivePicker.files.length === 0">
+          <div class="py-10 text-center text-xs text-slate-400">
+            Folder ini kosong atau tidak ditemukan berkas yang sesuai.
+          </div>
+        </template>
+
+        <!-- Sub-Folder -->
+        <template x-for="fol in drivePicker.folders" :key="fol.id">
+          <div @click="loadDriveFolder(fol.id, true)"
+            class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-amber-50/60 dark:hover:bg-amber-950/20 flex items-center justify-between cursor-pointer transition">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="material-symbols-outlined text-amber-500">folder</span>
+              <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate" x-text="fol.name"></span>
+            </div>
+            <span class="material-symbols-outlined text-slate-400 text-[18px]">chevron_right</span>
+          </div>
+        </template>
+
+        <!-- Berkas -->
+        <template x-for="file in drivePicker.files" :key="file.id">
+          <div @click="selectDriveFile(file)"
+            class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 flex items-center justify-between gap-3 cursor-pointer transition">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="material-symbols-outlined text-blue-600 shrink-0">description</span>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate" x-text="file.name"></p>
+                <p class="text-[10px] text-slate-400 truncate"
+                   x-text="file.updated ? ('Diperbarui: ' + file.updated) : ('ID: ' + file.id)"></p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold shrink-0">Pilih</span>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 3: CROSS-MODULE DOCUMENT HUB                                        -->
+<!-- ========================================================================= -->
+<div x-show="$store.app && $store.app.docHub && $store.app.docHub.open"
+     x-transition.opacity
+     style="display: none;"
+     @keydown.escape.window="if ($store.app && $store.app.docHub && $store.app.docHub.open) $store.app.docHub.open = false"
+     class="fixed inset-0 z-[9975] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 no-print">
+
+  <div @click.away="$store.app.docHub.open = false"
+    class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-3xl max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+
+    <!-- Header Hub -->
+    <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-blue-700 text-white flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="material-symbols-outlined text-2xl">hub</span>
+        <div>
+          <h3 class="text-base font-black tracking-tight">Hub Keterkaitan Dokumen Lintas Modul</h3>
+          <p class="text-[11px] text-indigo-100">Ringkasan informasi &amp; jalan pintas modul yang terhubung dengan dokumen</p>
+        </div>
+      </div>
+      <button type="button"
+              @click="$store.app.docHub.open = false"
+              class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <!-- Body Hub -->
+    <div class="flex-1 overflow-y-auto p-6 space-y-5">
+      <div x-show="$store.app.docHub.loading" class="py-12 text-center">
+        <div class="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+        <p class="text-xs font-semibold text-slate-500">Memetakan keterkaitan dokumen antar modul...</p>
+      </div>
+
+      <template x-if="!$store.app.docHub.loading && $store.app.docHub.bundle">
+        <div class="space-y-5" x-data="{
+          get b() {
+            return $store.app.docHub.bundle || {};
+          },
+          get rec() {
+            return this.b.primaryRecord || {};
+          },
+          get docType() {
+            return String(this.b.sourceType || this.rec.type || this.rec.tipe || '').toUpperCase();
+          },
+          get isTugasDoc() {
+            return ['TUGAS', 'SPT', 'REKAP_TUGAS'].indexOf(this.docType) !== -1 || Boolean(this.rec && this.rec.nomor_spt);
+          },
+          normalizeIsoDate(val) {
+            if (!val) return '';
+            if (val instanceof Date && !isNaN(val.getTime())) {
+              var y = val.getFullYear();
+              var m = ('0' + (val.getMonth() + 1)).slice(-2);
+              var d = ('0' + val.getDate()).slice(-2);
+              return y + '-' + m + '-' + d;
+            }
+            var str = String(val).trim();
+            if (!str || str === '-') return '';
+            var mIso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (mIso) return mIso[1] + '-' + mIso[2] + '-' + mIso[3];
+            var mIndo = str.match(/^(\d{2})-(\d{2})-(\d{4})/);
+            if (mIndo) return mIndo[3] + '-' + mIndo[2] + '-' + mIndo[1];
+            var parsed = new Date(str);
+            if (!isNaN(parsed.getTime())) {
+              var py = parsed.getFullYear();
+              var pm = ('0' + (parsed.getMonth() + 1)).slice(-2);
+              var pd = ('0' + parsed.getDate()).slice(-2);
+              return py + '-' + pm + '-' + pd;
+            }
+            return '';
+          },
+          formatDateLabel(val) {
+            var iso = this.normalizeIsoDate(val);
+            if (iso && window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.formatDateIndoLong === 'function') {
+              return window.DIGARSARI_UTILS.formatDateIndoLong(iso);
+            }
+            if (iso) {
+              var parts = iso.split('-');
+              var bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+              return parseInt(parts[2], 10) + ' ' + (bulan[parseInt(parts[1], 10) - 1] || parts[1]) + ' ' + parts[0];
+            }
+            var raw = String(val || '').trim();
+            return (raw && raw.indexOf('GMT') === -1) ? raw : '-';
+          },
+          get distinctSuratMasuk() {
+            var sm = this.b.relatedSuratMasuk;
+            if (!sm) return null;
+            if (this.rec.id && sm.id && String(sm.id) === String(this.rec.id)) return null;
+            return sm;
+          },
+          get relatedSptList() {
+            return Array.isArray(this.b.relatedTugasList) ? this.b.relatedTugasList : [];
+          },
+          get relatedBaList() {
+            return Array.isArray(this.b.relatedBeritaAcaraList) ? this.b.relatedBeritaAcaraList : [];
+          },
+          get relatedDokList() {
+            return Array.isArray(this.b.relatedDokumentasiList) ? this.b.relatedDokumentasiList : [];
+          },
+          get summaryFields() {
+            var fields = [];
+            var seenKeys = {};
+            var addField = function (label, value) {
+              var cleanVal = String(value || '').trim();
+              if (!cleanVal || cleanVal === '-') return;
+              var normKey = label.toLowerCase() + '::' + cleanVal.toLowerCase();
+              if (seenKeys[normKey]) return;
+              seenKeys[normKey] = true;
+              fields.push({ label: label, value: cleanVal });
+            };
+
+            var compat = window.DIGARSARI_COMPAT || window.DIGARSARI_PROD;
+            var metaDisplay = (this.rec && compat && typeof compat.getMetadataDisplay === 'function')
+              ? compat.getMetadataDisplay(this.rec)
+              : { hasAny: false, rows: [], metadata: {}, details: {} };
+            var details = metaDisplay.details || {};
+            var meta = metaDisplay.metadata || {};
+
+            // 0. Detail Khusus Dokumen TUGAS / SPT
+            if (this.isTugasDoc) {
+              var isoBerangkat = this.normalizeIsoDate(this.rec.tgl_berangkat || this.rec.tgl_spt);
+              var isoKembali = this.normalizeIsoDate(this.rec.tgl_kembali);
+              var labelBerangkat = this.formatDateLabel(isoBerangkat || this.rec.tgl_berangkat || this.rec.tgl_spt);
+              var labelKembali = this.formatDateLabel(isoKembali || this.rec.tgl_kembali);
+
+              if (isoBerangkat && isoKembali && isoKembali > isoBerangkat) {
+                var p1 = isoBerangkat.split('-');
+                var p2 = isoKembali.split('-');
+                var d1 = new Date(parseInt(p1[0], 10), parseInt(p1[1], 10) - 1, parseInt(p1[2], 10));
+                var d2 = new Date(parseInt(p2[0], 10), parseInt(p2[1], 10) - 1, parseInt(p2[2], 10));
+                var diffDays = (!isNaN(d1.getTime()) && !isNaN(d2.getTime()))
+                  ? Math.max(2, Math.round((d2 - d1) / 86400000) + 1)
+                  : 2;
+                addField('Tanggal Berangkat', labelBerangkat);
+                addField('Tanggal Kembali', labelKembali + ' (' + diffDays + ' Hari)');
+              } else if (labelBerangkat && labelBerangkat !== '-') {
+                addField('Tanggal Pelaksanaan', labelBerangkat);
+              }
+
+              var waktuTugas = String(this.rec.waktu_kegiatan || meta.waktu_kegiatan || details.waktu || '').trim();
+              if (waktuTugas && waktuTugas !== '-') {
+                addField('Waktu Kegiatan', waktuTugas);
+              }
+
+              var tempatTujuan = String(this.rec.tempat_tujuan || meta.tempat_tujuan || details.tempat || '').trim();
+              if (tempatTujuan && tempatTujuan !== '-') {
+                addField('Tempat Tujuan', tempatTujuan);
+              }
+
+              var dasarTugas = String(this.rec.dasar_tugas || '').trim();
+              if (dasarTugas && dasarTugas !== '-') {
+                addField('Dasar Penugasan', dasarTugas);
+              }
+            }
+
+            // 1. Keterangan / Catatan dokumen
+            var ket = String(this.rec.ket || this.rec.keterangan || meta.keterangan || meta.catatan || '').trim();
+            if (ket && ket !== '-') {
+              addField('Keterangan Dokumen', ket);
+            }
+
+            // 2. Waktu & Tempat (dokumen non-TUGAS berkaitan dengan kegiatan)
+            if (!this.isTugasDoc) {
+              var waktuParts = [details.tanggal, details.waktu].filter(Boolean);
+              if (waktuParts.length > 0) {
+                addField('Waktu Kegiatan', waktuParts.join(' • '));
+              }
+              if (details.tempat) {
+                addField('Tempat Kegiatan', details.tempat);
+              }
+            }
+
+            // 3. Disposisi
+            var dispObj = details.disposisiData || (meta.disposisi && typeof meta.disposisi === 'object' ? meta.disposisi : {});
+            var dispList = [];
+            if (Array.isArray(dispObj.kepada)) {
+              dispList = dispObj.kepada.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+            } else if (dispObj.kepada) {
+              dispList = [String(dispObj.kepada).trim()];
+            }
+            var extraDisp = String(meta.disposisi_ke || meta.diteruskan_ke || meta.disposisi_kepada || '').trim();
+            if (extraDisp) {
+              extraDisp.split(/[,;\n]+/).forEach(function (nm) {
+                var clean = nm.trim();
+                if (clean && dispList.indexOf(clean) === -1) dispList.push(clean);
+              });
+            }
+            if (dispList.length > 0) {
+              addField('Didisposisikan Kepada', dispList.join(', '));
+            }
+
+            // 4. Pelaksana SPT
+            var pelaksanaList = [];
+            var pushPelaksana = function (nama, pengikut) {
+              var cleanUtama = String(nama || '').trim();
+              if (cleanUtama && cleanUtama !== '-' && pelaksanaList.indexOf(cleanUtama) === -1) {
+                pelaksanaList.push(cleanUtama);
+              }
+              if (Array.isArray(pengikut)) {
+                pengikut.forEach(function (pg) {
+                  var nm = String(pg && (typeof pg === 'string' ? pg : pg.nama) || '').trim();
+                  if (nm && nm !== '-' && pelaksanaList.indexOf(nm) === -1) pelaksanaList.push(nm);
+                });
+              } else if (typeof pengikut === 'string' && pengikut.trim() && pengikut.trim() !== '-') {
+                pengikut.split(/[,;\n]+/).forEach(function (nm) {
+                  var clean = nm.trim();
+                  if (clean && clean !== '-' && pelaksanaList.indexOf(clean) === -1) pelaksanaList.push(clean);
+                });
+              }
+            };
+
+            if (this.isTugasDoc) {
+              pushPelaksana(this.rec.pelaksana_utama, this.rec.pengikut);
+            } else if (this.relatedSptList.length > 0) {
+              this.relatedSptList.forEach(function (t) {
+                pushPelaksana(t.pelaksana_utama, t.pengikut);
+              });
+            }
+            if (pelaksanaList.length > 0) {
+              addField('Ditugaskan Kepada (SPT)', pelaksanaList.join(', '));
+            }
+
+            // 5. Rincian metadata tambahan lainnya
+            var skipLabels = [
+              'tanggal kegiatan', 'tanggal pelaksanaan', 'tanggal berangkat', 'tanggal kembali',
+              'waktu', 'waktu kegiatan', 'tempat', 'tempat kegiatan', 'tempat tujuan',
+              'disposisi', 'disposisi ke', 'didisposisikan kepada', 'diteruskan ke',
+              'keterangan', 'keterangan dokumen', 'catatan'
+            ];
+            (metaDisplay.rows || []).forEach(function (r) {
+              var lblNorm = String(r.label || '').trim().toLowerCase();
+              if (skipLabels.indexOf(lblNorm) === -1 && r.value) {
+                addField(r.label, r.value);
+              }
+            });
+
+            return fields;
+          },
+          get hasMissingShortcuts() {
+            var canCreateSpt = this.relatedSptList.length === 0 && ['MASUK', 'KELUAR', 'BERITA_ACARA'].includes(this.docType);
+            var canCreatePengantar = this.docType === 'KELUAR';
+            var canCreateDok = $store.app.canMutate && this.relatedDokList.length === 0 && !this.isTugasDoc && this.docType !== 'DOKUMENTASI';
+            return canCreateSpt || canCreatePengantar || canCreateDok;
+          },
+          openSptDoc(spt) {
+            if (!spt) return;
+            var targetId = String(spt.id || '').trim();
+            window.__pendingOpenTugasId = targetId;
+            window.__pendingOpenTugasObj = spt;
+            $store.app.docHub.open = false;
+            $store.app.navTo('tugas');
+
+            var applySelection = function () {
+              var viewEl = document.getElementById('view-tugas');
+              if (viewEl && window.Alpine && typeof window.Alpine.$data === 'function') {
+                var data = window.Alpine.$data(viewEl);
+                if (data) {
+                  data.subTab = 'DOKUMEN';
+                  if ('selectedTugasId' in data) data.selectedTugasId = targetId;
+                  if ('selectedSptId' in data) data.selectedSptId = targetId;
+                  if ('selectedDocId' in data) data.selectedDocId = targetId;
+                  if ('docTugasId' in data) data.docTugasId = targetId;
+                  if ('activeTugasId' in data) data.activeTugasId = targetId;
+                  if ('selectedId' in data) data.selectedId = targetId;
+                  if ('selectedTugas' in data) data.selectedTugas = spt;
+                  if ('currentTugas' in data) data.currentTugas = spt;
+                  if (typeof data.selectTugas === 'function') data.selectTugas(spt);
+                  else if (typeof data.openTugas === 'function') data.openTugas(spt);
+                }
+              }
+
+              if (viewEl && targetId) {
+                var selects = viewEl.querySelectorAll('select');
+                for (var i = 0; i < selects.length; i++) {
+                  var sel = selects[i];
+                  var hasOpt = Array.prototype.some.call(sel.options, function (opt) {
+                    return String(opt.value) === targetId;
+                  });
+                  if (hasOpt) {
+                    sel.value = targetId;
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    break;
+                  }
+                }
+              }
+
+              window.dispatchEvent(new CustomEvent('digarsari:open-tugas-doc', {
+                detail: { tugas: spt, id: targetId, subTab: 'DOKUMEN' }
+              }));
+            };
+
+            setTimeout(applySelection, 60);
+            setTimeout(applySelection, 180);
+          },
+          createSptFromDoc() {
+            var parsedMeta = (window.DIGARSARI_UTILS && window.DIGARSARI_UTILS.parseMetadata)
+              ? window.DIGARSARI_UTILS.parseMetadata(this.rec.metadata || this.rec.metadata_json || {})
+              : {};
+            var payload = Object.assign({}, this.rec, { metadata: parsedMeta });
+            $store.app.docHub.open = false;
+            $store.app.navTo('tugas');
+            setTimeout(function () {
+              window.dispatchEvent(new CustomEvent('digarsari:create-spt-from-sm', { detail: payload }));
+            }, 80);
+          },
+          openPengantarFromHub() {
+            if (!this.rec || !this.rec.id) return;
+            var targetDoc = Object.assign({}, this.rec);
+            $store.app.docHub.open = false;
+            if (typeof window.openPengantarModal === 'function') {
+              window.openPengantarModal(targetDoc);
+            } else {
+              window.dispatchEvent(new CustomEvent('digarsari:open-pengantar-from-sk', { detail: { doc: targetDoc, skId: targetDoc.id } }));
+            }
+          },
+          createDokumentasiFromDoc() {
+            if (!this.rec) return;
+            var targetDoc = Object.assign({}, this.rec);
+            window.__pendingCreateDokumentasiFromDoc = targetDoc;
+            $store.app.docHub.open = false;
+
+            if ($store.app && typeof $store.app.navTo === 'function') {
+              $store.app.navTo('dokumentasi');
+            }
+
+            var dispatchDok = function () {
+              window.dispatchEvent(new CustomEvent('digarsari:create-dokumentasi-from-doc', {
+                detail: { doc: targetDoc }
+              }));
+            };
+
+            setTimeout(dispatchDok, 60);
+            setTimeout(function () {
+              if (window.__pendingCreateDokumentasiFromDoc) dispatchDok();
+            }, 200);
+          },
+
+          openBuktiFromHub() {
+            if (!this.rec) return;
+            var targetDoc = Object.assign({}, this.rec);
+            $store.app.docHub.open = false;
+
+            setTimeout(function () {
+              if (typeof window.openBuktiTerimaModal === 'function') {
+                window.openBuktiTerimaModal(targetDoc);
+              } else {
+                window.__pendingOpenBuktiDoc = targetDoc;
+                window.dispatchEvent(new CustomEvent('digarsari:open-modal-bukti-terima', {
+                  detail: { doc: targetDoc }
+                }));
+              }
+            }, 40);
+          },
+          editTugasFromHub() {
+            if (!this.rec || !this.rec.id) return;
+            var targetTugas = Object.assign({}, this.rec);
+            $store.app.docHub.open = false;
+            window.__pendingEditTugasObj = targetTugas;
+            window.__pendingEditTugasId = String(targetTugas.id || '');
+            if ($store.app && typeof $store.app.navTo === 'function') {
+              $store.app.navTo('tugas');
+            }
+            window.dispatchEvent(new CustomEvent('digarsari:edit-tugas', {
+              detail: { id: targetTugas.id, tugas: targetTugas }
+            }));
+          },
+          get canEditOrDeleteTugas() {
+            if (!this.isTugasDoc || !this.rec || !this.rec.id) return false;
+            return Boolean($store.app.isOwnerOrPrivileged(this.rec.pengunggah, false));
+          },
+          deleteTugasFromHub() {
+            if (!this.canEditOrDeleteTugas) return;
+            var tgs = this.rec;
+            $store.app.askConfirm({
+              title: 'Hapus Surat Tugas (SPT)?',
+              message: 'Surat Perintah Tugas nomor ' + (tgs.nomor_spt || '-') + ' akan dihapus permanen. Lanjutkan?',
+              confirmText: 'Ya, Hapus',
+              danger: true,
+              onConfirm: function () {
+                window.callApi('tugas:delete', { id: tgs.id }, { loadingText: 'Menghapus Surat Tugas...' })
+                  .then(function (res) {
+                    if (res.success) {
+                      $store.app.docHub.open = false;
+                      $store.app.notify(res.message || 'Surat Tugas berhasil dihapus.', 'success');
+                      $store.app.refreshAllData(true);
+                    } else {
+                      $store.app.notify(res.message || 'Gagal menghapus Surat Tugas.', 'error');
+                    }
+                  });
+              }
+            });
+          },
+          get canEditOrDeleteDoc() {
+            if (!this.rec || !this.rec.id || !['MASUK', 'KELUAR', 'BERITA_ACARA'].includes(this.docType)) {
+              return false;
+            }
+            return Boolean($store.app.isOwnerOrPrivileged(this.rec.pengunggah, false));
+          },
+          sharePrimaryDocWhatsApp() {
+            var doc = this.rec;
+            if (!doc) return;
+            var t = this.docType;
+            var kind = t === 'MASUK' ? 'Surat Masuk' : (t === 'KELUAR' ? 'Surat Keluar' : (t === 'TUGAS' ? 'Surat Perintah Tugas' : 'Berita Acara'));
+            var details = window.DIGARSARI_COMPAT
+              ? window.DIGARSARI_COMPAT.extractActivityDetails(doc)
+              : { tanggal: '', waktu: '', tempat: '', agenda: '', disposisiSummary: '' };
+            var rawDate = doc.tgl_utama || doc.tgl_spt || doc.tgl_kegiatan;
+            var dateText = window.formatFullDayDateIndonesian
+              ? window.formatFullDayDateIndonesian(rawDate)
+              : window.DIGARSARI_UTILS.formatDateIndoLong(rawDate);
+            var basis = window.buildDasarSuratText
+              ? window.buildDasarSuratText(doc)
+              : ('Nomor ' + (doc.no_surat || doc.nomor_spt || '-') + ' tanggal ' + dateText + '.');
+            var message = 'Rincian Dokumen ' + kind + '\n' +
+              '* Tanggal registrasi: ' + dateText + '\n' +
+              '* Perihal: ' + (doc.ringkasan || doc.maksud_tugas || doc.judul_kegiatan || '-') + '\n' +
+              '* ' + basis + '\n';
+            if (details.tanggal) message += '* Tanggal kegiatan: ' + details.tanggal + '\n';
+            if (details.waktu) message += '* Waktu: ' + details.waktu + '\n';
+            if (details.tempat) message += '* Tempat: ' + details.tempat + '\n';
+            if (details.agenda) message += '* Agenda: ' + details.agenda + '\n';
+            if (details.disposisiSummary) message += '* Disposisi: ' + details.disposisiSummary + '\n';
+            if (doc.ket) message += '* Keterangan: ' + doc.ket + '\n';
+            if (doc.file_id) message += '* Berkas: https://drive.google.com/file/d/' + encodeURIComponent(doc.file_id) + '/preview\n';
+            window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
+          },
+          editPrimaryDoc() {
+            if (!this.canEditOrDeleteDoc) return;
+            var payload = Object.assign({}, this.rec, { type: this.docType });
+            $store.app.docHub.open = false;
+            window.dispatchEvent(new CustomEvent('digarsari:edit-dokumen', { detail: payload }));
+          },
+          deletePrimaryDoc() {
+            if (!this.canEditOrDeleteDoc) return;
+            var doc = this.rec;
+            var targetType = this.docType;
+            $store.app.askConfirm({
+              title: 'Hapus Dokumen Arsip?',
+              message: 'Dokumen nomor ' + (doc.no_surat || '-') + ' beserta berkas lampirannya di Google Drive akan dihapus ke Trash. Lanjutkan?',
+              confirmText: 'Ya, Hapus',
+              danger: true,
+              onConfirm: function () {
+                window.callApi('dokumen:delete', { id: doc.id, type: targetType }, { loadingText: 'Menghapus dokumen...' })
+                  .then(function (res) {
+                    if (res.success) {
+                      $store.app.docHub.open = false;
+                      $store.app.notify(res.message || 'Dokumen berhasil dihapus.', 'success');
+                      $store.app.refreshAllData(true);
+                    } else {
+                      $store.app.notify(res.message || 'Gagal menghapus dokumen.', 'error');
+                    }
+                  });
+              }
+            });
+          }
+        }">
+          <!-- KARTU UTAMA: DOKUMEN A (SUMBER) -->
+          <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold uppercase"
+                      x-text="'Dokumen ' + docType"></span>
+                <span class="text-xs font-bold text-slate-600 dark:text-slate-300"
+                      x-text="rec.no_surat || rec.nomor_spt || '-'"></span>
+              </div>
+              <span class="text-xs text-slate-500 dark:text-slate-400">
+                <strong>Tanggal:</strong>
+                <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(rec.tgl_utama || rec.tgl_spt || rec.tgl_kegiatan)"></span>
+              </span>
+            </div>
+
+            <div>
+              <h4 class="text-sm font-black text-slate-900 dark:text-white"
+                  x-text="rec.ringkasan || rec.maksud_tugas || rec.judul_kegiatan || '-'"></h4>
+              <p x-show="rec.pihak && rec.pihak !== '-'"
+                 class="text-xs text-slate-600 dark:text-slate-300 mt-0.5"
+                 x-text="(docType === 'MASUK' ? 'Dari: ' : (docType === 'KELUAR' ? 'Kepada: ' : 'Pihak: ')) + rec.pihak"></p>
+            </div>
+
+            <!-- Ringkasan Metadata -->
+            <div x-show="summaryFields.length > 0"
+                 class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-800/60 p-3.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                <template x-for="(field, idx) in summaryFields" :key="idx + '_' + field.label">
+                  <div class="flex flex-col">
+                    <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500"
+                          x-text="field.label"></span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5 whitespace-pre-line"
+                          x-text="field.value"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <!-- Aksi Langsung Dokumen Utama -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button"
+                      x-show="isTugasDoc"
+                      @click="openSptDoc(rec)"
+                      class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">description</span>
+                <span>Buka SPT</span>
+              </button>
+
+              <button type="button"
+                      x-show="canEditOrDeleteTugas"
+                      @click="editTugasFromHub()"
+                      class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 hover:bg-amber-50 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">edit</span>
+                <span>Edit SPT</span>
+              </button>
+
+              <button type="button"
+                      x-show="canEditOrDeleteTugas"
+                      @click="deleteTugasFromHub()"
+                      class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-700 hover:bg-rose-50 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">delete</span>
+                <span>Hapus SPT</span>
+              </button>
+
+              <button type="button"
+                      x-show="rec.file_id"
+                      @click="window.openDocPreviewModal(rec.file_id, rec.no_surat || rec.nomor_spt)"
+                      class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700 hover:bg-blue-50 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">visibility</span>
+                <span>Lihat Berkas</span>
+              </button>
+
+              <button type="button"
+                      x-show="docType === 'MASUK'"
+                      @click="$store.app.docHub.open = false; window.openDisposisiModal && window.openDisposisiModal(rec)"
+                      class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">assignment_turned_in</span>
+                <span>Lembar Disposisi</span>
+              </button>
+
+              <button type="button"
+                      @click="sharePrimaryDocWhatsApp()"
+                      class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 hover:bg-emerald-50 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">chat</span>
+                <span>WhatsApp</span>
+              </button>
+
+              <button type="button"
+                      x-show="canEditOrDeleteDoc"
+                      @click="editPrimaryDoc()"
+                      class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 hover:bg-amber-50 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">edit</span>
+                <span>Edit Dokumen</span>
+              </button>
+
+              <button type="button"
+                      x-show="canEditOrDeleteDoc"
+                      @click="deletePrimaryDoc()"
+                      class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-700 hover:bg-rose-50 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">delete</span>
+                <span>Hapus</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- BAGIAN A: MODUL TERKAIT YANG SUDAH ADA -->
+          <div x-show="distinctSuratMasuk || relatedSptList.length > 0 || relatedBaList.length > 0 || relatedDokList.length > 0"
+               class="space-y-3">
+            <h5 class="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Dokumen &amp; Modul Terkait
+            </h5>
+
+            <!-- 1. Surat Masuk Dasar -->
+            <template x-if="distinctSuratMasuk">
+              <div class="p-3.5 rounded-2xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/40 dark:bg-blue-950/20 flex items-center justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">Surat Masuk Dasar</span>
+                  <p class="text-xs font-bold text-slate-900 dark:text-white"
+                     x-text="(distinctSuratMasuk.no_surat || '-') + ' • ' + (distinctSuratMasuk.pihak || '-')"></p>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5" x-text="distinctSuratMasuk.ringkasan || '-'"></p>
+                </div>
+                <button type="button"
+                        x-show="distinctSuratMasuk.file_id"
+                        @click="window.openDocPreviewModal(distinctSuratMasuk.file_id, distinctSuratMasuk.no_surat)"
+                        class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer">
+                  Buka Surat
+                </button>
+              </div>
+            </template>
+
+            <!-- 2. SPT / SPD Terkait -->
+            <template x-for="tgs in relatedSptList" :key="tgs.id">
+              <div class="p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/20 flex items-center justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Surat Perintah Tugas (SPT / SPD)</span>
+                  <p class="text-xs font-bold text-emerald-950 dark:text-emerald-100"
+                     x-text="(tgs.nomor_spt || 'SPT') + ' • Pelaksana: ' + (tgs.pelaksana_utama || '-')"></p>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5" x-text="tgs.maksud_tugas || '-'"></p>
+                </div>
+                <button type="button"
+                        @click="openSptDoc(tgs)"
+                        class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer">
+                  <span class="material-symbols-outlined text-[15px]">description</span>
+                  <span>Buka SPT</span>
+                </button>
+              </div>
+            </template>
+
+            <!-- 3. Berita Acara Terkait -->
+            <template x-for="ba in relatedBaList" :key="ba.id">
+              <div class="p-3.5 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 flex items-center justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400">Berita Acara</span>
+                  <p class="text-xs font-bold text-amber-950 dark:text-amber-100" x-text="ba.no_surat || '-'"></p>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5" x-text="ba.ringkasan || '-'"></p>
+                </div>
+                <button type="button"
+                        x-show="ba.file_id"
+                        @click="window.openDocPreviewModal(ba.file_id, ba.no_surat)"
+                        class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 cursor-pointer">
+                  Buka BA
+                </button>
+              </div>
+            </template>
+
+            <!-- 4. Album Dokumentasi Kegiatan Terkait -->
+            <template x-for="dok in relatedDokList" :key="dok.id">
+              <div class="p-3.5 rounded-2xl border border-purple-200 dark:border-purple-800/60 bg-purple-50/40 dark:bg-purple-950/20 flex items-center justify-between gap-3">
+                <div>
+                  <span class="text-[10px] font-bold uppercase text-purple-700 dark:text-purple-400">Dokumentasi Kegiatan</span>
+                  <p class="text-xs font-bold text-slate-900 dark:text-white"
+                     x-text="(dok.judul_kegiatan || '-') + ' (' + (dok.jumlah_foto || 0) + ' Foto)'"></p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400"
+                     x-text="window.DIGARSARI_UTILS.formatDateIndoLong(dok.tgl_kegiatan) + ' • ' + (dok.lokasi_kegiatan || '-')"></p>
+                </div>
+                <button type="button"
+                        @click="$store.app.docHub.open = false; $store.app.navTo('dokumentasi')"
+                        class="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shrink-0 cursor-pointer">
+                  Buka Galeri
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <!-- BAGIAN B: JALAN PINTAS TINDAK LANJUT -->
+          <div x-show="hasMissingShortcuts"
+               class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 p-4 space-y-3">
+            <h5 class="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Jalan Pintas Tindak Lanjut Dokumen
+            </h5>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button type="button"
+                      x-show="$store.app.canMutate && relatedSptList.length === 0 && docType === 'MASUK'"
+                      @click="createSptFromDoc()"
+                      class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">post_add</span>
+                <span>Buat SPT / SPD</span>
+              </button>
+
+              <button type="button"
+                      x-show="docType === 'KELUAR'"
+                      @click="openPengantarFromHub()"
+                      class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">forward_to_inbox</span>
+                <span>Surat Pengantar &amp; Ekspedisi</span>
+              </button>
+
+              <button type="button"
+                      x-show="docType === 'KELUAR'"
+                      @click="openBuktiFromHub()"
+                      class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">verified</span>
+                <span>Bukti Terima / Pengiriman</span>
+              </button>
+
+              <button type="button"
+                      x-show="$store.app.canMutate && relatedDokList.length === 0 && !isTugasDoc && docType !== 'DOKUMENTASI'"
+                      @click="createDokumentasiFromDoc()"
+                      class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">add_photo_alternate</span>
+                <span>Buat Album Dokumentasi</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+</div>

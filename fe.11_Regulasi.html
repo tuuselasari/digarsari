@@ -1,0 +1,852 @@
+<!-- ===================================================================== -->
+<!-- DIGARSARI FRONTEND - fe.11_Regulasi.html (Layer 3: Produk Hukum)     -->
+<!-- Mencakup:                                                             -->
+<!-- - VIEW 2A: Registrasi Produk Hukum & Regulasi Desa (REGULASI_DESA)   -->
+<!--   (Peraturan Desa, Perkades, Keputusan Kades, Lembaran & Berita Desa) -->
+<!-- - Controller Alpine: regulasiModule                                   -->
+<!-- ===================================================================== -->
+
+<div x-show="$store.app.activeView === 'regulasi'" x-cloak class="space-y-6" x-data="regulasiModule()">
+
+  <!-- Header & Tombol Aksi Utama -->
+  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm no-print">
+    <div>
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 mb-2">
+        <i class="fa-solid fa-scale-balanced"></i>
+        <span>Permendagri 47/2016 (Lamp. A.1, A.2, A.9) &amp; Perda Pangandaran 7/2025</span>
+      </div>
+      <h2 class="text-xl font-bold text-slate-800 dark:text-white">
+        Registrasi Produk Hukum &amp; Regulasi Desa
+      </h2>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+        Buku register Peraturan Desa, Perkades, Keputusan Kepala Desa, serta Lembaran Desa &amp; Berita Desa.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5">
+      <button type="button" @click="loadRegulasiList(true)" :disabled="loading"
+        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-600 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/60 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition disabled:opacity-50">
+        <i class="fa-solid fa-rotate" :class="loading ? 'fa-spin' : ''"></i>
+        <span>Muat Ulang</span>
+      </button>
+
+      <button type="button" @click="printRegisterF4()" :disabled="records.length === 0"
+        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-600 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition disabled:opacity-50">
+        <i class="fa-solid fa-print text-indigo-600 dark:text-indigo-400"></i>
+        <span>Cetak Register (F4)</span>
+      </button>
+
+      <button type="button" x-show="canManageLawAuthority()" @click="openCreateModal()"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+        <i class="fa-solid fa-plus"></i>
+        <span>Catat Produk Hukum</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Kartu Ringkasan Status Hukum -->
+  <div class="grid grid-cols-2 sm:grid-cols-5 gap-3.5 no-print">
+    <div @click="filters.status_hukum = 'ALL'; loadRegulasiList()"
+      class="cursor-pointer bg-white dark:bg-slate-800 p-4 rounded-2xl border transition shadow-sm"
+      :class="filters.status_hukum === 'ALL' ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+      <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Register (<span x-text="$store.app.selectedYear"></span>)</p>
+      <p class="text-2xl font-bold text-slate-800 dark:text-white mt-1" x-text="summary.total || 0"></p>
+    </div>
+
+    <div @click="filters.status_hukum = 'BERLAKU'; loadRegulasiList()"
+      class="cursor-pointer bg-white dark:bg-slate-800 p-4 rounded-2xl border transition shadow-sm"
+      :class="filters.status_hukum === 'BERLAKU' ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+      <p class="text-xs font-medium text-emerald-600 dark:text-emerald-400">Berlaku</p>
+      <p class="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1" x-text="summary.berlaku || 0"></p>
+    </div>
+
+    <div @click="filters.status_hukum = 'DRAFT'; loadRegulasiList()"
+      class="cursor-pointer bg-white dark:bg-slate-800 p-4 rounded-2xl border transition shadow-sm"
+      :class="filters.status_hukum === 'DRAFT' ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+      <p class="text-xs font-medium text-amber-600 dark:text-amber-400">Draft / Rancangan</p>
+      <p class="text-2xl font-bold text-amber-700 dark:text-amber-300 mt-1" x-text="summary.draft || 0"></p>
+    </div>
+
+    <div @click="filters.status_hukum = 'DIUBAH'; loadRegulasiList()"
+      class="cursor-pointer bg-white dark:bg-slate-800 p-4 rounded-2xl border transition shadow-sm"
+      :class="filters.status_hukum === 'DIUBAH' ? 'border-sky-500 ring-2 ring-sky-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+      <p class="text-xs font-medium text-sky-600 dark:text-sky-400">Diubah</p>
+      <p class="text-2xl font-bold text-sky-700 dark:text-sky-300 mt-1" x-text="summary.diubah || 0"></p>
+    </div>
+
+    <div @click="filters.status_hukum = 'DICABUT'; loadRegulasiList()"
+      class="cursor-pointer bg-white dark:bg-slate-800 p-4 rounded-2xl border transition shadow-sm"
+      :class="filters.status_hukum === 'DICABUT' ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+      <p class="text-xs font-medium text-rose-600 dark:text-rose-400">Dicabut</p>
+      <p class="text-2xl font-bold text-rose-700 dark:text-rose-300 mt-1" x-text="summary.dicabut || 0"></p>
+    </div>
+  </div>
+
+  <!-- Panel Filter & Pencarian -->
+  <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm no-print">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-3">
+        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Jenis Produk Hukum</label>
+        <select x-model="filters.jenis_produk" @change="loadRegulasiList()"
+          class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="ALL">Semua Jenis Produk</option>
+          <option value="PERATURAN_DESA">Peraturan Desa (Perdes)</option>
+          <option value="PERATURAN_KEPALA_DESA">Peraturan Kepala Desa (Perkades)</option>
+          <option value="KEPUTUSAN_KEPALA_DESA">Keputusan Kepala Desa</option>
+          <option value="LEMBARAN_DESA">Lembaran Desa</option>
+          <option value="BERITA_DESA">Berita Desa</option>
+        </select>
+      </div>
+
+      <div class="md:col-span-3">
+        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Status Hukum</label>
+        <select x-model="filters.status_hukum" @change="loadRegulasiList()"
+          class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="ALL">Semua Status</option>
+          <option value="BERLAKU">BERLAKU</option>
+          <option value="DRAFT">DRAFT</option>
+          <option value="DIUBAH">DIUBAH</option>
+          <option value="DICABUT">DICABUT</option>
+        </select>
+      </div>
+
+      <div class="md:col-span-6">
+        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Pencarian Cepat</label>
+        <div class="relative">
+          <input type="text" x-model.debounce.300ms="filters.q" @input="loadRegulasiList()"
+            placeholder="Cari no. register, nomor produk hukum, judul tentang, lembaran desa..."
+            class="w-full pl-9 pr-8 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+          <button type="button" x-show="filters.q" @click="filters.q = ''; loadRegulasiList()"
+            class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" title="Bersihkan">
+            <i class="fa-solid fa-circle-xmark"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pesan Error -->
+  <div x-show="errorMsg" x-cloak class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm flex items-start gap-3 no-print">
+    <i class="fa-solid fa-circle-exclamation mt-0.5"></i>
+    <div class="flex-1" x-text="errorMsg"></div>
+    <button type="button" @click="errorMsg = ''" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+
+  <!-- Tabel Utama Registrasi Produk Hukum Desa -->
+  <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden no-print">
+    <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+      <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">
+        Daftar Produk Hukum Desa (<span x-text="records.length"></span> catatan)
+      </div>
+      <div x-show="loading" class="inline-flex items-center gap-2 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+        <i class="fa-solid fa-circle-notch fa-spin"></i>
+        <span>Memuat data...</span>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <th class="py-3 px-4">No. Register &amp; Penetapan</th>
+            <th class="py-3 px-4">Jenis &amp; Nomor Produk</th>
+            <th class="py-3 px-4">Judul Tentang &amp; Uraian</th>
+            <th class="py-3 px-4">Pengundangan / Relasi</th>
+            <th class="py-3 px-4">Status Hukum</th>
+            <th class="py-3 px-4 text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-700/70 text-sm">
+          <template x-if="!loading && records.length === 0">
+            <tr>
+              <td colspan="6" class="py-12 px-6 text-center text-slate-500 dark:text-slate-400">
+                <i class="fa-solid fa-gavel text-3xl text-slate-300 dark:text-slate-600 mb-2 block"></i>
+                <p class="font-medium">Belum ada catatan produk hukum desa untuk filter saat ini.</p>
+                <p class="text-xs mt-1">Klik tombol <strong>Catat Produk Hukum</strong> untuk menambahkan data baru.</p>
+              </td>
+            </tr>
+          </template>
+
+          <template x-for="item in records" :key="item.id">
+            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition align-top">
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                <div class="font-mono text-xs font-bold text-indigo-700 dark:text-indigo-300" x-text="item.no_register || '-'"></div>
+                <div class="text-xs text-slate-600 dark:text-slate-300 mt-0.5" x-text="item.tgl_penetapan_indo || item.tgl_penetapan || '-'"></div>
+                <div class="text-[11px] text-slate-400 mt-0.5" x-show="item.tgl_kesepakatan_bpd" x-text="'BPD: ' + (item.tgl_kesepakatan_bpd_indo || item.tgl_kesepakatan_bpd)"></div>
+              </td>
+
+              <td class="py-3.5 px-4">
+                <div class="text-xs font-bold text-slate-800 dark:text-white" x-text="item.jenis_produk_label || item.jenis_produk || '-'"></div>
+                <div class="font-mono text-xs text-slate-600 dark:text-slate-300 mt-0.5" x-text="item.nomor_dokumen || '-'"></div>
+              </td>
+
+              <td class="py-3.5 px-4">
+                <div class="font-semibold text-slate-800 dark:text-white leading-snug" x-text="item.judul_tentang || '-'"></div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2" x-show="item.ringkasan" x-text="item.ringkasan"></div>
+                <div class="mt-1.5 flex flex-wrap items-center gap-2" x-show="item.file_utama_id || item.file_utama_url">
+                  <button type="button" @click="previewDriveFile(item)"
+                    class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Lihat Dokumen</span>
+                  </button>
+                </div>
+              </td>
+
+              <td class="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-300">
+                <div x-show="item.nomor_lembaran_berita">
+                  <span class="font-semibold" x-text="item.jenis_pengundangan === 'BERITA_DESA' ? 'Berita Desa:' : 'Lembaran Desa:'"></span>
+                  <span x-text="item.nomor_lembaran_berita"></span>
+                </div>
+                <div class="text-slate-500 dark:text-slate-400 mt-0.5" x-show="item.tgl_pengundangan_indo || item.tgl_pengundangan"
+                  x-text="'Tgl. Diundangkan: ' + (item.tgl_pengundangan_indo || item.tgl_pengundangan)"></div>
+                <div class="text-slate-500 dark:text-slate-400 mt-0.5" x-show="item.relasi_nomor_dokumen"
+                  x-text="'Rujukan/Relasi: ' + item.relasi_nomor_dokumen"></div>
+                <div class="text-slate-400" x-show="!item.nomor_lembaran_berita && !item.tgl_pengundangan && !item.relasi_nomor_dokumen">-</div>
+              </td>
+
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
+                  :class="statusBadgeClass(item.status_hukum)">
+                  <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                  <span x-text="item.status_hukum || 'DRAFT'"></span>
+                </span>
+              </td>
+
+              <td class="py-3.5 px-4 whitespace-nowrap text-right">
+                <div class="inline-flex items-center justify-end gap-1">
+                  <button type="button" @click="openDetailModal(item)" title="Detail &amp; Riwayat Status"
+                    class="p-2 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 dark:text-slate-300 dark:hover:bg-slate-700 transition">
+                    <i class="fa-solid fa-eye"></i>
+                  </button>
+
+                  <button type="button" x-show="canManageLawAuthority()" @click="openEditModal(item)" title="Ubah Produk Hukum"
+                    class="p-2 rounded-lg text-slate-600 hover:text-amber-600 hover:bg-amber-50 dark:text-slate-300 dark:hover:bg-slate-700 transition">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                  </button>
+
+                  <button type="button" x-show="canManageLawAuthority()" @click="openStatusModal(item)" title="Ubah Status Hukum &amp; Pengundangan"
+                    class="p-2 rounded-lg text-slate-600 hover:text-emerald-600 hover:bg-emerald-50 dark:text-slate-300 dark:hover:bg-slate-700 transition">
+                    <i class="fa-solid fa-stamp"></i>
+                  </button>
+
+                  <button type="button" x-show="canManageLawAuthority()" @click="confirmDeleteRegulasi(item)" title="Hapus Catatan"
+                    class="p-2 rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-300 dark:hover:bg-slate-700 transition">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL 1: FORM TAMBAH / EDIT PRODUK HUKUM DESA                       -->
+  <!-- =================================================================== -->
+  <div x-show="formModal.open" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div @click.outside="formModal.open = false"
+      class="bg-white dark:bg-slate-800 w-full max-w-3xl rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-800 dark:text-white"
+            x-text="formModal.data.id ? 'Perbarui Produk Hukum Desa' : 'Catat Produk Hukum Desa Baru'"></h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Penomoran register &amp; pencatatan produk hukum sesuai ketentuan administrasi desa</p>
+        </div>
+        <button type="button" @click="formModal.open = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i class="fa-solid fa-xmark text-xl"></i>
+        </button>
+      </div>
+
+      <form @submit.prevent="submitRegulasiForm()" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Jenis Produk Hukum *</label>
+            <select x-model="formModal.data.jenis_produk" required
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+              <option value="PERATURAN_DESA">Peraturan Desa (Perdes)</option>
+              <option value="PERATURAN_KEPALA_DESA">Peraturan Kepala Desa (Perkades)</option>
+              <option value="KEPUTUSAN_KEPALA_DESA">Keputusan Kepala Desa</option>
+              <option value="LEMBARAN_DESA">Lembaran Desa</option>
+              <option value="BERITA_DESA">Berita Desa</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Produk Hukum *</label>
+            <input type="text" x-model="formModal.data.nomor_dokumen" required placeholder="Contoh: Nomor 3 Tahun 2026"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Status Hukum</label>
+            <select x-model="formModal.data.status_hukum"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+              <option value="DRAFT">DRAFT</option>
+              <option value="BERLAKU">BERLAKU</option>
+              <option value="DIUBAH">DIUBAH</option>
+              <option value="DICABUT">DICABUT</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal Penetapan *</label>
+            <input type="date" x-model="formModal.data.tgl_penetapan" required
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tgl. Kesepakatan BPD</label>
+            <input type="date" x-model="formModal.data.tgl_kesepakatan_bpd"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">No. &amp; Tgl. Dilaporkan</label>
+            <input type="text" x-model="formModal.data.no_tgl_dilaporkan" placeholder="Opsional"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Judul / Tentang *</label>
+          <input type="text" x-model="formModal.data.judul_tentang" required placeholder="Contoh: Anggaran Pendapatan dan Belanja Desa Tahun Anggaran 2026"
+            class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Ringkasan / Pokok Materi</label>
+          <textarea rows="2" x-model="formModal.data.ringkasan"
+            class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Jenis Pengundangan</label>
+            <select x-model="formModal.data.jenis_pengundangan"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+              <option value="NONE">Belum Diundangkan</option>
+              <option value="LEMBARAN_DESA">Lembaran Desa</option>
+              <option value="BERITA_DESA">Berita Desa</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Lembaran / Berita Desa</label>
+            <input type="text" x-model="formModal.data.nomor_lembaran_berita" placeholder="Contoh: LD No. 3 Tahun 2026"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal Pengundangan</label>
+            <input type="date" x-model="formModal.data.tgl_pengundangan"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Produk Hukum Terkait (Mengubah / Mencabut)</label>
+            <input type="text" x-model="formModal.data.relasi_nomor_dokumen" placeholder="Opsional"
+              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Berkas Dokumen (Google Drive File ID)</label>
+            <div class="flex gap-2">
+              <input type="text" x-model="formModal.data.file_utama_id" placeholder="ID berkas Drive"
+                class="flex-1 px-3 py-2 rounded-xl text-sm font-mono border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+              <button type="button" @click="pickDriveFileForForm()"
+                class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50">
+                Pilih Drive
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Keterangan Tambahan</label>
+          <input type="text" x-model="formModal.data.ket"
+            class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
+          <button type="button" @click="formModal.open = false"
+            class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">
+            Batal
+          </button>
+          <button type="submit" :disabled="submitting"
+            class="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50">
+            <i class="fa-solid fa-floppy-disk" :class="submitting ? 'fa-spin' : ''"></i>
+            <span x-text="submitting ? 'Menyimpan...' : 'Simpan Produk Hukum'"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL 2: UBAH STATUS HUKUM & PENGUNDANGAN                          -->
+  <!-- =================================================================== -->
+  <div x-show="statusModal.open" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div @click.outside="statusModal.open = false"
+      class="bg-white dark:bg-slate-800 w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-800 dark:text-white">Perbarui Status Hukum &amp; Pengundangan</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" x-text="statusModal.item ? (statusModal.item.nomor_dokumen + ' — ' + statusModal.item.judul_tentang) : ''"></p>
+        </div>
+        <button type="button" @click="statusModal.open = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form @submit.prevent="submitStatusChange()" class="p-6 space-y-4 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Status Hukum Baru *</label>
+          <select x-model="statusModal.status_hukum" required
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+            <option value="DRAFT">DRAFT</option>
+            <option value="BERLAKU">BERLAKU</option>
+            <option value="DIUBAH">DIUBAH</option>
+            <option value="DICABUT">DICABUT</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Jenis Pengundangan</label>
+            <select x-model="statusModal.jenis_pengundangan"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+              <option value="NONE">Tidak Ada / Tetap</option>
+              <option value="LEMBARAN_DESA">Lembaran Desa</option>
+              <option value="BERITA_DESA">Berita Desa</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal Pengundangan</label>
+            <input type="date" x-model="statusModal.tgl_pengundangan"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Lembaran / Berita Desa</label>
+          <input type="text" x-model="statusModal.nomor_lembaran_berita"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Produk Hukum Pengubah / Pencabut</label>
+          <input type="text" x-model="statusModal.relasi_nomor_dokumen"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Catatan Perubahan Status</label>
+          <textarea rows="2" x-model="statusModal.catatan" placeholder="Catatan singkat riwayat perubahan status..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100"></textarea>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2">
+          <button type="button" @click="statusModal.open = false"
+            class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300">
+            Batal
+          </button>
+          <button type="submit" :disabled="submitting"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50">
+            Simpan Status Hukum
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODAL 3: DETAIL PRODUK HUKUM & RIWAYAT PERUBAHAN STATUS             -->
+  <!-- =================================================================== -->
+  <div x-show="detailModal.open" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div @click.outside="detailModal.open = false"
+      class="bg-white dark:bg-slate-800 w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-800 dark:text-white">Detail Produk Hukum &amp; Riwayat Status</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" x-text="detailModal.item ? detailModal.item.no_register : ''"></p>
+        </div>
+        <button type="button" @click="detailModal.open = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <template x-if="detailModal.item">
+        <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-sm">
+          <div class="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300" x-text="detailModal.item?.jenis_produk_label || detailModal.item?.jenis_produk"></span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold" :class="statusBadgeClass(detailModal.item?.status_hukum)" x-text="detailModal.item?.status_hukum || 'DRAFT'"></span>
+            </div>
+            <div class="font-bold text-slate-800 dark:text-white" x-text="detailModal.item?.nomor_dokumen + ' — ' + detailModal.item?.judul_tentang"></div>
+            <div class="text-xs text-slate-600 dark:text-slate-300" x-show="detailModal.item?.ringkasan" x-text="detailModal.item?.ringkasan"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 text-xs text-slate-600 dark:text-slate-300">
+              <div>Tgl. Penetapan: <strong x-text="detailModal.item?.tgl_penetapan_indo || detailModal.item?.tgl_penetapan || '-'"></strong></div>
+              <div>Tgl. Kesepakatan BPD: <strong x-text="detailModal.item?.tgl_kesepakatan_bpd_indo || detailModal.item?.tgl_kesepakatan_bpd || '-'"></strong></div>
+              <div>Pengundangan: <strong x-text="detailModal.item?.nomor_lembaran_berita || '-'"></strong></div>
+              <div>Tgl. Diundangkan: <strong x-text="detailModal.item?.tgl_pengundangan_indo || detailModal.item?.tgl_pengundangan || '-'"></strong></div>
+            </div>
+          </div>
+
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Riwayat Perubahan Status Hukum</h4>
+            <div class="space-y-2">
+              <template x-if="!detailModal.item?.riwayat_status || detailModal.item?.riwayat_status.length === 0">
+                <p class="text-xs text-slate-500">Belum ada riwayat perubahan status tercatat.</p>
+              </template>
+              <template x-for="(h, idx) in (detailModal.item?.riwayat_status || [])" :key="idx">
+                <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs bg-white dark:bg-slate-900/30">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-800 dark:text-white" x-text="(h.dari_status || '-') + ' → ' + (h.ke_status || '-')"></span>
+                    <span class="text-slate-400" x-text="h.waktu || ''"></span>
+                  </div>
+                  <div class="text-slate-500 dark:text-slate-400 mt-1" x-show="h.catatan" x-text="h.catatan"></div>
+                  <div class="text-[11px] text-slate-400 mt-1" x-show="h.oleh" x-text="'Oleh: ' + h.oleh"></div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <div class="px-6 py-3.5 border-t border-slate-200 dark:border-slate-700 flex justify-end">
+        <button type="button" @click="detailModal.open = false"
+          class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- AREA CETAK BUKU REGISTRASI PRODUK HUKUM (FORMAT BUKU ADMINISTRASI)  -->
+  <!-- =================================================================== -->
+  <div style="font-family: Arial, Helvetica, sans-serif; color: #000000;"
+    class="print-only hidden print:block p-6 bg-white">
+    <div class="kop-surat-placeholder mb-3"></div>
+    <div class="text-center pb-3 mb-4">
+      <h1 style="font-size: 12pt;" class="font-bold uppercase underline tracking-wide">
+        BUKU REGISTER PRODUK HUKUM DESA
+      </h1>
+      <p style="font-size: 10pt;" class="mt-0.5">
+        Tahun Anggaran <span x-text="$store.app.selectedYear"></span>
+      </p>
+    </div>
+
+    <table style="font-size: 9.5pt;" class="w-full border-collapse border border-black">
+      <thead>
+        <tr class="bg-slate-100 text-center font-bold">
+          <th class="border border-black px-2 py-1.5 w-10">NO.<br>URUT</th>
+          <th class="border border-black px-2 py-1.5">NOMOR &amp; TANGGAL PRODUK HUKUM</th>
+          <th class="border border-black px-2 py-1.5">JENIS PRODUK</th>
+          <th class="border border-black px-2 py-1.5">TENTANG / JUDUL</th>
+          <th class="border border-black px-2 py-1.5">LEMBARAN / BERITA DESA</th>
+          <th class="border border-black px-2 py-1.5 w-24">STATUS HUKUM</th>
+        </tr>
+        <tr class="text-center text-[8pt] bg-slate-50">
+          <th class="border border-black py-0.5">1</th>
+          <th class="border border-black py-0.5">2</th>
+          <th class="border border-black py-0.5">3</th>
+          <th class="border border-black py-0.5">4</th>
+          <th class="border border-black py-0.5">5</th>
+          <th class="border border-black py-0.5">6</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="(r, i) in records" :key="r.id">
+          <tr>
+            <td class="border border-black px-2 py-1.5 text-center align-top" x-text="i + 1"></td>
+            <td class="border border-black px-2 py-1.5 align-top">
+              <div class="font-bold" x-text="r.nomor_dokumen || '-'"></div>
+              <div class="text-[8.5pt]" x-text="r.tgl_penetapan_indo || r.tgl_penetapan"></div>
+            </td>
+            <td class="border border-black px-2 py-1.5 align-top" x-text="r.jenis_produk_label || r.jenis_produk"></td>
+            <td class="border border-black px-2 py-1.5 align-top font-bold" x-text="r.judul_tentang"></td>
+            <td class="border border-black px-2 py-1.5 align-top" x-text="r.nomor_lembaran_berita || '-'"></td>
+            <td class="border border-black px-2 py-1.5 text-center align-top font-bold" x-text="r.status_hukum || 'DRAFT'"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+
+    <!-- Blok Tanda Tangan Standar Buku Administrasi Desa -->
+    <div style="font-size: 11pt;" class="grid grid-cols-2 gap-8 mt-8 text-center">
+      <div>
+        <p>Mengetahui,</p>
+        <p>Kepala Desa <span x-text="$store.app.config.DESA || 'Selasari'"></span></p>
+        <div class="h-20"></div>
+        <p class="font-bold underline" x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></p>
+      </div>
+      <div>
+        <p><span x-text="$store.app.config.DESA || 'Selasari'"></span>, <span x-text="new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })"></span></p>
+        <p>Sekretaris Desa <span x-text="$store.app.config.DESA || 'Selasari'"></span></p>
+        <div class="h-20"></div>
+        <p class="font-bold underline" x-text="$store.app.config.NAMA_SEKDES || 'MUHAMAD YUSUP SIDIK'"></p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * DIGARSARI — fe.11_Regulasi.html Controller (regulasiModule)
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  function getStore() {
+    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+  }
+
+  function genReqId(prefix) {
+    return (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.generateRequestId === 'function')
+      ? window.DIGARSARI_UTILS.generateRequestId(prefix)
+      : ((prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9));
+  }
+
+  window.regulasiModule = function () {
+    return {
+      loading: false,
+      submitting: false,
+      errorMsg: '',
+      records: [],
+      summary: { total: 0, berlaku: 0, draft: 0, diubah: 0, dicabut: 0 },
+      filters: { jenis_produk: 'ALL', status_hukum: 'ALL', q: '' },
+      formModal: { open: false, data: {} },
+      statusModal: {
+        open: false, item: null, status_hukum: 'BERLAKU', jenis_pengundangan: 'NONE',
+        nomor_lembaran_berita: '', tgl_pengundangan: '', relasi_nomor_dokumen: '', catatan: ''
+      },
+      detailModal: { open: false, item: null },
+
+      init: function () {
+        var self = this;
+        this.$watch('$store.app.activeView', function (view) {
+          if (view === 'regulasi') self.loadRegulasiList();
+        });
+        this.$watch('$store.app.selectedYear', function () {
+          if (self.$store.app.activeView === 'regulasi') self.loadRegulasiList();
+        });
+        if (this.$store.app.activeView === 'regulasi') {
+          this.loadRegulasiList();
+        }
+      },
+
+      notifyToast: function (msg, type) {
+        var store = getStore();
+        if (store && typeof store.notify === 'function') store.notify(msg, type || 'info');
+      },
+
+      canManageLawAuthority: function () {
+        var role = String((this.$store.app && this.$store.app.user && this.$store.app.user.role) || '').toUpperCase();
+        return ['ADMIN', 'SEKDES', 'KADES'].indexOf(role) !== -1;
+      },
+
+      statusBadgeClass: function (status) {
+        switch (String(status || '').toUpperCase()) {
+          case 'BERLAKU': return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300';
+          case 'DIUBAH': return 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300';
+          case 'DICABUT': return 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300';
+          default: return 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300';
+        }
+      },
+
+      loadRegulasiList: async function (forceToast) {
+        this.loading = true;
+        this.errorMsg = '';
+        try {
+          var res = await window.callApi('regulasi:list', {
+            year: (this.$store.app && this.$store.app.selectedYear) || new Date().getFullYear(),
+            jenis_produk: this.filters.jenis_produk,
+            status_hukum: this.filters.status_hukum,
+            q: this.filters.q
+          }, { silent: true });
+          if (!res || !res.success) {
+            this.errorMsg = (res && res.message) || 'Gagal memuat daftar produk hukum desa.';
+            return;
+          }
+          this.records = Array.isArray(res.list) ? res.list : [];
+          this.summary = res.summary || { total: 0, berlaku: 0, draft: 0, diubah: 0, dicabut: 0 };
+          if (forceToast) this.notifyToast('Data produk hukum desa diperbarui.', 'success');
+        } catch (err) {
+          this.errorMsg = (err && err.message) || 'Terjadi kesalahan saat menghubungi server.';
+        } finally {
+          this.loading = false;
+        }
+      },
+
+      defaultFormData: function () {
+        var yr = String((this.$store.app && this.$store.app.selectedYear) || new Date().getFullYear());
+        var todayYmd = new Date().toISOString().slice(0, 10);
+        var defaultDate = todayYmd.indexOf(yr) === 0 ? todayYmd : (yr + '-01-02');
+        return {
+          id: '', expected_updated_at: '', jenis_produk: 'PERATURAN_DESA', nomor_dokumen: '',
+          status_hukum: 'DRAFT', tgl_penetapan: defaultDate, tgl_kesepakatan_bpd: '',
+          no_tgl_dilaporkan: '', judul_tentang: '', ringkasan: '', jenis_pengundangan: 'NONE',
+          nomor_lembaran_berita: '', tgl_pengundangan: '', relasi_produk_id: '',
+          relasi_nomor_dokumen: '', file_utama_id: '', file_utama_url: '', ket: ''
+        };
+      },
+
+      openCreateModal: function () {
+        this.formModal.data = this.defaultFormData();
+        this.formModal.open = true;
+      },
+
+      openEditModal: function (item) {
+        var base = this.defaultFormData();
+        this.formModal.data = Object.assign(base, item, {
+          id: item.id || '',
+          expected_updated_at: item.updated_stamp || '',
+          nomor_dokumen: item.nomor_dokumen === '-' ? '' : (item.nomor_dokumen || ''),
+          judul_tentang: item.judul_tentang === '-' ? '' : (item.judul_tentang || ''),
+          ket: item.ket === '-' ? '' : (item.ket || '')
+        });
+        this.formModal.open = true;
+      },
+
+      pickDriveFileForForm: function () {
+        var self = this;
+        if (typeof window.openDrivePickerModal === 'function') {
+          window.openDrivePickerModal(function (file) {
+            if (file && file.id) {
+              self.formModal.data.file_utama_id = file.id;
+              self.formModal.data.file_utama_url = file.url || '';
+            }
+          });
+        } else {
+          this.notifyToast('Pemilih berkas Google Drive belum tersedia di halaman ini.', 'warning');
+        }
+      },
+
+      submitRegulasiForm: async function () {
+        this.submitting = true;
+        this.errorMsg = '';
+        try {
+          var payload = Object.assign({}, this.formModal.data, { request_id: genReqId('REG') });
+          var res = await window.callApi('regulasi:save', payload, { loadingText: 'Menyimpan produk hukum desa...' });
+          if (!res || !res.success) {
+            this.errorMsg = (res && res.message) || 'Gagal menyimpan produk hukum desa.';
+            return;
+          }
+          this.formModal.open = false;
+          this.notifyToast(res.message || 'Produk hukum desa berhasil disimpan.', 'success');
+          await this.loadRegulasiList();
+        } catch (err) {
+          this.errorMsg = (err && err.message) || 'Terjadi kesalahan saat menyimpan data.';
+        } finally {
+          this.submitting = false;
+        }
+      },
+
+      openStatusModal: function (item) {
+        this.statusModal = {
+          open: true,
+          item: item,
+          status_hukum: item.status_hukum || 'BERLAKU',
+          jenis_pengundangan: item.jenis_pengundangan || 'NONE',
+          nomor_lembaran_berita: item.nomor_lembaran_berita || '',
+          tgl_pengundangan: item.tgl_pengundangan || '',
+          relasi_nomor_dokumen: item.relasi_nomor_dokumen || '',
+          catatan: ''
+        };
+      },
+
+      submitStatusChange: async function () {
+        if (!this.statusModal.item || !this.statusModal.item.id) return;
+        this.submitting = true;
+        this.errorMsg = '';
+        try {
+          var res = await window.callApi('regulasi:status', {
+            id: this.statusModal.item.id,
+            status_hukum: this.statusModal.status_hukum,
+            jenis_pengundangan: this.statusModal.jenis_pengundangan,
+            nomor_lembaran_berita: this.statusModal.nomor_lembaran_berita,
+            tgl_pengundangan: this.statusModal.tgl_pengundangan,
+            relasi_nomor_dokumen: this.statusModal.relasi_nomor_dokumen,
+            catatan: this.statusModal.catatan,
+            request_id: genReqId('STS')
+          }, { loadingText: 'Memperbarui status hukum...' });
+          if (!res || !res.success) {
+            this.errorMsg = (res && res.message) || 'Gagal memperbarui status hukum.';
+            return;
+          }
+          this.statusModal.open = false;
+          this.notifyToast(res.message || 'Status hukum berhasil diperbarui.', 'success');
+          await this.loadRegulasiList();
+        } catch (err) {
+          this.errorMsg = (err && err.message) || 'Terjadi kesalahan saat memperbarui status hukum.';
+        } finally {
+          this.submitting = false;
+        }
+      },
+
+      openDetailModal: function (item) {
+        this.detailModal = { open: true, item: item };
+      },
+
+      previewDriveFile: function (item) {
+        var targetUrl = (item && item.file_utama_url) ||
+          ((item && item.file_utama_id) ? ('https://drive.google.com/file/d/' + encodeURIComponent(item.file_utama_id) + '/view') : '');
+        if (!targetUrl) return;
+        if (typeof window.openPreviewModal === 'function') {
+          window.openPreviewModal({
+            title: item.judul_tentang || item.no_register || 'Berkas Produk Hukum',
+            fileId: item.file_utama_id || '',
+            url: targetUrl
+          });
+        } else {
+          window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        }
+      },
+
+      confirmDeleteRegulasi: function (item) {
+        if (!item || !item.id) return;
+        var self = this;
+        this.$store.app.askConfirm({
+          title: 'Hapus Register Produk Hukum',
+          message: 'Hapus register ' + item.no_register + ' (' + item.judul_tentang + ')?',
+          confirmText: 'Ya, Hapus',
+          danger: true,
+          onConfirm: async function () {
+            self.loading = true;
+            self.errorMsg = '';
+            try {
+              var res = await window.callApi('regulasi:delete', { id: item.id }, { loadingText: 'Menghapus register produk hukum...' });
+              if (!res || !res.success) {
+                self.errorMsg = (res && res.message) || 'Gagal menghapus register produk hukum.';
+                return;
+              }
+              self.notifyToast(res.message || 'Register produk hukum dihapus.', 'success');
+              await self.loadRegulasiList();
+            } catch (err) {
+              self.errorMsg = (err && err.message) || 'Terjadi kesalahan saat menghapus data.';
+            } finally {
+              self.loading = false;
+            }
+          }
+        });
+      },
+
+      printRegisterF4: function () { window.print(); }
+    };
+  };
+
+  document.addEventListener('alpine:init', function () {
+    if (window.Alpine && typeof window.Alpine.data === 'function') {
+      window.Alpine.data('regulasiModule', window.regulasiModule);
+    }
+  });
+})();
+</script>

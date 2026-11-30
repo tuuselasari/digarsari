@@ -1,0 +1,33 @@
+<script>
+/**
+ * ============================================================================
+ * DIGARSARI — fe.03B_DomainControllers.html (Transisional Tahap FE-3)
+ * Tanggung Jawab:
+ * - Registrasi Alpine.js x-data controllers untuk modul yang belum pindah:
+ *   1. keteranganModule  (sudah dipindahkan ke fe.09_Keterangan.html)
+ *   2. mutasiModule      (sudah dipindahkan ke fe.10_Kependudukan.html)
+ *   3. regulasiModule    (sudah dipindahkan ke fe.11_Regulasi.html)
+ *   4. adminMasterModule (sudah dipindahkan ke fe.12_AdminUtility.html)
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  function getStore() {
+    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+  }
+
+  function getConfig() {
+    var store = getStore();
+    if (store && store.config && Object.keys(store.config).length > 0) return store.config;
+    return window.appConfigGlobal || {};
+  }
+
+  function genReqId(prefix) {
+    return (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.generateRequestId === 'function')
+      ? window.DIGARSARI_UTILS.generateRequestId(prefix)
+      : ((prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9));
+  }
+
+})();
+</script>

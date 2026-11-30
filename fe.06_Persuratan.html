@@ -1,0 +1,788 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — fe.06_Persuratan.html (Layer 3: Modul Persuratan ↔ 06B_)      -->
+<!-- Bagian 1: Registrasi & Edit Arsip (Surat Masuk, Surat Keluar, BA)         -->
+<!-- ========================================================================= -->
+
+<section id="view-input-arsip"
+         x-show="$store.app.activeView === 'input-arsip'"
+         x-data="inputArsipModule()"
+         class="view-panel max-w-4xl mx-auto">
+
+  <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+    <!-- Header Form -->
+    <div class="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-black text-slate-900 dark:text-white"
+            x-text="form.id ? 'Edit Dokumen Arsip' : 'Registrasi Arsip Administrasi Baru'"></h2>
+        <p class="text-xs text-slate-500 mt-0.5" x-text="lastNoInfo"></p>
+      </div>
+
+      <!-- Pemilih Tipe Dokumen (Tab Pill) -->
+      <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+        <button type="button"
+                :disabled="Boolean(form.id)"
+                @click="onTipeArsipChange('MASUK')"
+                :class="isSuratMasuk ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
+          Surat Masuk
+        </button>
+        <button type="button"
+                :disabled="Boolean(form.id)"
+                @click="onTipeArsipChange('KELUAR')"
+                :class="form.tipe_arsip === 'KELUAR' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
+          Surat Keluar
+        </button>
+        <button type="button"
+                :disabled="Boolean(form.id)"
+                @click="onTipeArsipChange('BERITA_ACARA')"
+                :class="form.tipe_arsip === 'BERITA_ACARA' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
+          Berita Acara
+        </button>
+      </div>
+    </div>
+
+    <!-- Body Form -->
+    <form @submit.prevent="submitDokumen()" class="p-6 space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nomor Urut Agenda</label>
+          <input type="text"
+                 x-model="form.no_urut"
+                 @input="if (!form.id && showKlasifikasiBox) applyGeneratedNomor()"
+                 required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5"
+                 x-text="isSuratMasuk ? 'Tanggal Diterima' : (form.tipe_arsip === 'BERITA_ACARA' ? 'Tanggal Berita Acara' : 'Tanggal Pengiriman')"></label>
+          <input type="date"
+                 x-model="form.tgl_utama"
+                 @change="fetchNextMetadata()"
+                 required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Kategori / Sifat Surat</label>
+          <select x-model="form.kategori"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold">
+            <option value="BIASA">Biasa / Umum</option>
+            <option value="UNDANGAN">Undangan Rapat / Kegiatan</option>
+            <option value="PENTING">Penting / Segera</option>
+            <option value="RAHASIA">Rahasia</option>
+            <option value="BERITA_ACARA">Berita Acara / Kesepakatan</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Klasifikasi Arsip & Inisial Sifat Surat (Hanya dirender saat Surat Keluar / Berita Acara) -->
+      <template x-if="showKlasifikasiBox && !isSuratMasuk">
+        <div id="input-arsip-klasifikasi-helper"
+             class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+          <div class="grid grid-cols-1 gap-4" :class="form.tipe_arsip === 'KELUAR' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
+            <div class="sm:col-span-2">
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
+                  Kode Klasifikasi Arsip
+                </label>
+                <input type="text"
+                       x-model="klasifikasiSearch"
+                       placeholder="Cari kode / urusan..."
+                       class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-[11px] w-44">
+              </div>
+              <select x-model="form.kode_klasifikasi"
+                      @change="if (!form.id) applyGeneratedNomor()"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold">
+                <template x-for="opt in filteredKlasifikasiOptions" :key="opt.code">
+                  <option :value="opt.code" x-text="opt.label + (opt.ref ? ' [' + opt.ref + ']' : '')"></option>
+                </template>
+              </select>
+            </div>
+
+            <template x-if="form.tipe_arsip === 'KELUAR'">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">
+                  Inisial Sifat Nomor (Surat Keluar)
+                </label>
+                <select x-model="form.sifat_surat"
+                        @change="if (!form.id) applyGeneratedNomor()"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-sm font-bold text-indigo-700 dark:text-indigo-300">
+                  <option value="B">B — Biasa</option>
+                  <option value="T">T — Terbatas</option>
+                  <option value="R">R — Rahasia</option>
+                  <option value="SR">SR — Sangat Rahasia</option>
+                </select>
+              </div>
+            </template>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+            <div>
+              <span>Kode Desa: <strong class="font-mono text-slate-800 dark:text-white" x-text="kodeDesaAktif"></strong></span>
+              <span class="mx-1.5">•</span>
+              <span x-text="form.tipe_arsip === 'KELUAR' ? 'Surat Keluar memakai inisial sifat di awal nomor.' : 'Berita Acara tidak memakai inisial sifat di awal nomor.'"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-indigo-700 dark:text-indigo-300 font-semibold" x-text="'Format: ' + buildGeneratedNomorPreview()"></span>
+              <button type="button"
+                      @click="applyGeneratedNomor()"
+                      class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-bold transition cursor-pointer">
+                Terapkan Format
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5"
+                 x-text="form.tipe_arsip === 'BERITA_ACARA' ? 'Nomor Berita Acara' : 'Nomor Surat'"></label>
+          <input type="text"
+                 x-model="form.no_surat"
+                 :placeholder="isSuratMasuk ? 'Masukkan nomor surat sesuai naskah masuk...' : ('Contoh: ' + buildGeneratedNomorPreview())"
+                 required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold">
+        </div>
+
+        <div x-show="form.tipe_arsip !== 'BERITA_ACARA'">
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tanggal Tertulis di Surat</label>
+          <input type="date"
+                 x-model="form.tgl_surat"
+                 @change="if (!form.id && showKlasifikasiBox) applyGeneratedNomor()"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div x-show="form.tipe_arsip !== 'BERITA_ACARA'">
+        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5"
+               x-text="isSuratMasuk ? 'Instansi / Pengirim Surat' : 'Instansi / Pihak Tujuan Surat'"></label>
+        <input type="text"
+               x-model="form.pihak"
+               :placeholder="isSuratMasuk ? 'Contoh: Camat Parigi / Dinas PMD Kab. Pangandaran' : 'Contoh: Bupati Pangandaran Cq. Kepala DPMD'"
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+      </div>
+
+      <!-- Metadata kegiatan: hanya muncul jika kategori/sifat surat adalah Undangan Rapat / Kegiatan -->
+      <div x-show="form.tipe_arsip !== 'BERITA_ACARA' && form.kategori === 'UNDANGAN'"
+           x-transition
+           class="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="sm:col-span-2 text-xs font-semibold text-blue-700 dark:text-blue-300">
+          Metadata Kegiatan / Undangan Rapat
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-blue-800 dark:text-blue-300 mb-1">Tanggal Pelaksanaan Acara</label>
+          <input type="date"
+                 x-model="form.metadata_khusus.tgl_acara"
+                 class="w-full px-3 py-2 rounded-xl border border-blue-200 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-blue-800 dark:text-blue-300 mb-1">Waktu Pelaksanaan</label>
+          <input type="text" x-model="form.metadata_khusus.waktu_acara" placeholder="Contoh: 09.00 WIB" class="w-full px-3 py-2 rounded-xl border border-blue-200 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-blue-800 dark:text-blue-300 mb-1">Tempat / Lokasi Acara</label>
+          <input type="text" x-model="form.metadata_khusus.tempat_acara" placeholder="Contoh: Aula Kecamatan Parigi" class="w-full px-3 py-2 rounded-xl border border-blue-200 text-sm">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold text-blue-800 dark:text-blue-300 mb-1">Agenda / Rincian Kegiatan</label>
+          <textarea rows="2" x-model="form.metadata_khusus.agenda_acara" placeholder="Agenda atau susunan kegiatan (opsional)" class="w-full px-3 py-2 rounded-xl border border-blue-200 text-sm"></textarea>
+        </div>
+      </div>
+
+      <!-- Tombol / Ceklis & Input Metadata Disposisi Pimpinan (Surat Masuk) -->
+      <div x-show="isSuratMasuk" x-transition
+           class="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 space-y-3">
+        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+          <input type="checkbox"
+                 x-model="hasDisposisi"
+                 class="w-4 h-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+          <span class="text-xs font-bold text-amber-800 dark:text-amber-300">
+            Tambahkan Disposisi Pimpinan (opsional)
+          </span>
+        </label>
+
+        <div x-show="hasDisposisi" x-transition class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Sifat Disposisi</label>
+            <select x-model="form.metadata_khusus.disposisi.sifat" class="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-slate-700 text-sm">
+              <option value="Segera">Segera</option>
+              <option value="Sangat Segera">Sangat Segera</option>
+              <option value="Biasa">Biasa</option>
+              <option value="Rahasia">Rahasia</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Diteruskan Kepada (Pegawai)</label>
+            <select x-model="selectedDisposisiPegawai"
+                    @change="addDisposisiPegawai()"
+                    class="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-slate-700 text-sm">
+              <option value="">-- Pilih Nama &amp; Jabatan Pegawai --</option>
+              <template x-for="(opt, i) in pegawaiOptions" :key="i + '_' + opt">
+                <option :value="opt" x-text="opt"></option>
+              </template>
+            </select>
+            <!-- Daftar Pegawai Terpilih -->
+            <div x-show="(form.metadata_khusus.disposisi.kepada || []).length > 0" class="flex flex-wrap gap-1.5 mt-2">
+              <template x-for="(person, idx) in (form.metadata_khusus.disposisi.kepada || [])" :key="idx + '_' + person">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 text-xs font-semibold">
+                  <span x-text="person"></span>
+                  <button type="button"
+                          @click="removeDisposisiPegawai(idx)"
+                          class="text-amber-700 dark:text-amber-300 hover:text-rose-600 font-bold leading-none ml-0.5 cursor-pointer"
+                          title="Hapus">&times;</button>
+                </span>
+              </template>
+            </div>
+          </div>
+
+          <div class="sm:col-span-2 flex flex-wrap gap-4 text-xs text-slate-700 dark:text-slate-200">
+            <label class="inline-flex items-center gap-2"><input type="checkbox" x-model="form.metadata_khusus.disposisi.tanggapan"> Tanggapan / Saran</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" x-model="form.metadata_khusus.disposisi.proses"> Proses tindak lanjut</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" x-model="form.metadata_khusus.disposisi.koordinasi"> Koordinasi</label>
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Catatan Disposisi</label>
+            <textarea rows="2" x-model="form.metadata_khusus.disposisi.catatan" class="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-slate-700 text-sm" placeholder="Catatan arahan pimpinan"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Perihal / Isi Ringkas Dokumen</label>
+        <textarea rows="3"
+                  x-model="form.ringkasan"
+                  required
+                  placeholder="Tuliskan inti perihal surat atau pokok bahasan berita acara..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Keterangan / Catatan Disposisi (Opsional)</label>
+        <input type="text"
+               x-model="form.keterangan"
+               placeholder="Catatan tambahan, tindak lanjut, atau nomor rak arsip fisik"
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+      </div>
+
+      <!-- Bagian Unggah / Tautkan Berkas Digital -->
+      <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-100">Lampiran Berkas Digital (PDF / Foto Scan)</p>
+            <p class="text-[11px] text-slate-500">Foto akan otomatis dikompresi agar unggahan cepat &amp; hemat penyimpanan Drive.</p>
+          </div>
+          <span x-show="form.drive_file_name"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
+            <span class="material-symbols-outlined text-[16px]">attach_file</span>
+            <span x-text="form.drive_file_name"></span>
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer transition">
+            <span class="material-symbols-outlined text-[18px] text-indigo-600">upload_file</span>
+            <span>Pilih File dari Perangkat</span>
+            <input id="input-arsip-file-native"
+                   type="file"
+                   accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
+                   @change="handleFileSelect($event)"
+                   class="hidden">
+          </label>
+
+          <button type="button"
+                  @click="pickDriveFile()"
+                  class="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 transition cursor-pointer">
+            <span class="material-symbols-outlined text-[18px] text-blue-600">add_to_drive</span>
+            <span>Pilih dari DIGARSARI_ARCHIVE</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tombol Simpan & Reset -->
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <p x-show="form.id && !canEditCurrentDoc" class="text-xs font-semibold text-rose-600 dark:text-rose-400">
+          Mode Lihat Saja: Dokumen ini diinput oleh <span class="font-bold" x-text="form.pengunggah || 'pengguna lain'"></span>.
+        </p>
+        <div class="flex flex-wrap items-center justify-end gap-3 ml-auto">
+          <button type="button"
+                  @click="resetForm(form.tipe_arsip)"
+                  class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition cursor-pointer">
+            Reset Formulir
+          </button>
+          <button type="submit"
+                  :disabled="submitting || !canEditCurrentDoc"
+                  class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md flex items-center gap-2 transition cursor-pointer">
+            <span class="material-symbols-outlined text-[19px]">save</span>
+            <span x-text="submitting ? 'Menyimpan...' : (form.id ? 'Simpan Perubahan' : 'Simpan Arsip')"></span>
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</section>
+
+<script>
+(function () {
+  'use strict';
+
+  function normalizeKlasifikasiItem(it, idx) {
+    if (!it || typeof it !== 'object') return null;
+    var code = String(it.code || it.kode || '').trim().toUpperCase();
+    if (!code) return null;
+    var uraian = String(it.uraian || '').trim();
+    var label = String(it.label || '').trim();
+    if (!label) {
+      label = uraian ? (code + ' — ' + uraian) : code;
+    }
+    return {
+      id: it.id || ('KLS-' + idx),
+      code: code,
+      label: label,
+      ref: String(it.ref || it.rujukan || '').trim()
+    };
+  }
+
+  window.inputArsipModule = function () {
+    var todayStr = new Date().toISOString().split('T')[0];
+
+    return {
+      hasDisposisi: false,
+      selectedDisposisiPegawai: '',
+      klasifikasiSearch: '',
+      localKlasifikasiList: [],
+      fallbackKlasifikasiOptions: [
+        { code: 'TU.01.02', label: 'TU.01.02 — Pengurusan Surat Keluar', ref: 'Perbup Pangandaran 35.A/2018' },
+        { code: 'MD.01.02.01', label: 'MD.01.02.01 — Pembinaan Administrasi Pemerintahan Desa', ref: 'Perbup Pangandaran 35.A/2018' }
+      ],
+      form: {
+        id: '',
+        tipe_arsip: 'MASUK',
+        no_urut: '',
+        kode_klasifikasi: '',
+        sifat_surat: 'B',
+        kategori: 'BIASA',
+        tgl_utama: todayStr,
+        no_surat: '',
+        tgl_surat: todayStr,
+        pihak: '',
+        ringkasan: '',
+        keterangan: '',
+        drive_file_id: '',
+        drive_file_name: '',
+        pengunggah: '',
+        expected_updated_at: '',
+        metadata_khusus: {
+          tgl_acara: '',
+          waktu_acara: '',
+          tempat_acara: '',
+          agenda_acara: '',
+          disposisi_ke: '',
+          disposisi: { sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }
+        }
+      },
+      lastNoInfo: 'Memuat nomor terakhir...',
+      uploadFileObj: null,
+      submitting: false,
+
+      get klasifikasiOptions() {
+        var store = this.$store && this.$store.app;
+        var raw = (store && Array.isArray(store.klasifikasiCatalog) && store.klasifikasiCatalog.length > 0)
+          ? store.klasifikasiCatalog
+          : ((store && Array.isArray(store.klasifikasiList) && store.klasifikasiList.length > 0)
+            ? store.klasifikasiList
+            : this.localKlasifikasiList);
+        var normalized = (raw || []).map(normalizeKlasifikasiItem).filter(Boolean);
+        return normalized.length > 0 ? normalized : this.fallbackKlasifikasiOptions;
+      },
+
+      get isSuratMasuk() {
+        var t = String((this.form && this.form.tipe_arsip) || 'MASUK').trim().toUpperCase();
+        return t !== 'KELUAR' && t !== 'BERITA_ACARA';
+      },
+
+      get showKlasifikasiBox() {
+        var t = String((this.form && this.form.tipe_arsip) || 'MASUK').trim().toUpperCase();
+        return t === 'KELUAR' || t === 'BERITA_ACARA';
+      },
+
+      get kodeDesaAktif() {
+        var cfg = (this.$store && this.$store.app && this.$store.app.config) ? this.$store.app.config : {};
+        return String(cfg.KODE_DESA || '01.2006').trim() || '01.2006';
+      },
+
+      get filteredKlasifikasiOptions() {
+        var q = String(this.klasifikasiSearch || '').trim().toLowerCase();
+        var baseList = this.klasifikasiOptions.slice();
+        var currentCode = String(this.form.kode_klasifikasi || '').trim();
+        if (currentCode && !baseList.some(function (it) { return it.code === currentCode; })) {
+          baseList.unshift({ code: currentCode, label: currentCode + ' — Kode Kustom / Tersimpan', ref: 'Input Manual' });
+        }
+        if (!q) return baseList;
+        return baseList.filter(function (it) {
+          return (it.code + ' ' + it.label + ' ' + (it.ref || '')).toLowerCase().indexOf(q) !== -1;
+        });
+      },
+
+      get canEditCurrentDoc() {
+        if (!this.form.id) return Boolean(this.$store && this.$store.app && this.$store.app.canMutate);
+        return Boolean(this.$store && this.$store.app && this.$store.app.isOwnerOrPrivileged(this.form.pengunggah, false));
+      },
+
+      get pegawaiOptions() {
+        var list = (this.$store && this.$store.app && Array.isArray(this.$store.app.pegawaiList)) ? this.$store.app.pegawaiList : [];
+        return list.map(function (p) {
+          var nama = String(p.nama || p.nama_pegawai || '').trim();
+          var jabatan = String(p.jabatan || '').trim();
+          if (!nama) return '';
+          return jabatan ? (nama + ' (' + jabatan + ')') : nama;
+        }).filter(Boolean);
+      },
+
+      init: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        this.loadKlasifikasiCatalog();
+
+        window.addEventListener('digarsari:new-dokumen', function (e) {
+          var tipe = (e.detail && e.detail.tipe) ? e.detail.tipe : 'MASUK';
+          self.resetForm(tipe);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:edit-dokumen', function (e) {
+          if (e.detail) {
+            self.loadForEdit(e.detail);
+            if (store) store.navTo('input-arsip');
+          }
+        });
+
+        window.addEventListener('digarsari:klasifikasi-updated', function (e) {
+          if (e && Array.isArray(e.detail)) {
+            self.localKlasifikasiList = e.detail;
+          }
+        });
+
+        this.fetchNextMetadata();
+      },
+
+      loadKlasifikasiCatalog: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        if (store && typeof store.loadKlasifikasiCatalog === 'function') {
+          store.loadKlasifikasiCatalog().then(function (items) {
+            if (Array.isArray(items)) self.localKlasifikasiList = items;
+          });
+          return;
+        }
+        if (typeof window.callApi !== 'function') return;
+        window.callApi('klasifikasi:list', { includeInactive: false }, { silent: true })
+          .then(function (res) {
+            if (res && res.success) {
+              var items = Array.isArray(res.items) ? res.items : (Array.isArray(res.rows) ? res.rows : []);
+              self.localKlasifikasiList = items;
+              if (store) store.klasifikasiCatalog = items;
+            }
+          })
+          .catch(function () {});
+      },
+
+      buildGeneratedNomorPreview: function () {
+        var tipe = String(this.form.tipe_arsip || 'MASUK').trim().toUpperCase();
+        if (tipe === 'MASUK') return '';
+        var defaultKode = tipe === 'KELUAR' ? 'TU.01.02' : 'MD.01.02.01';
+        var kode = String(this.form.kode_klasifikasi || defaultKode).trim().toUpperCase() || defaultKode;
+        var rawUrut = String(this.form.no_urut || '001').replace(/[^0-9]/g, '');
+        var numVal = parseInt(rawUrut || '1', 10);
+        var urut = ('00' + (isNaN(numVal) ? 1 : numVal)).slice(-3);
+        var kodeDesa = this.kodeDesaAktif;
+        var dateRef = this.form.tgl_surat || this.form.tgl_utama || '';
+        var yrMatch = String(dateRef).match(/^(\d{4})-/);
+        var tahun = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
+
+        if (tipe === 'KELUAR') {
+          var sifat = ['B', 'T', 'R', 'SR'].indexOf(String(this.form.sifat_surat || 'B').toUpperCase()) !== -1
+            ? String(this.form.sifat_surat || 'B').toUpperCase()
+            : 'B';
+          return sifat + '/' + kode + '/' + urut + '/' + kodeDesa + '/' + tahun;
+        }
+        return kode + '/' + urut + '/' + kodeDesa + '/' + tahun;
+      },
+
+      applyGeneratedNomor: function () {
+        if (!this.showKlasifikasiBox) return;
+        this.form.no_surat = this.buildGeneratedNomorPreview();
+      },
+
+      onTipeArsipChange: function (newTipe) {
+        var t = String(newTipe || 'MASUK').trim().toUpperCase();
+        this.form.tipe_arsip = t;
+        this.form.kategori = t === 'BERITA_ACARA' ? 'BERITA_ACARA' : 'BIASA';
+        if (!this.form.id) {
+          if (t === 'KELUAR') {
+            this.form.kode_klasifikasi = 'TU.01.02';
+            if (!this.form.sifat_surat) this.form.sifat_surat = 'B';
+          } else if (t === 'BERITA_ACARA') {
+            this.form.kode_klasifikasi = 'MD.01.02.01';
+          } else {
+            this.form.kode_klasifikasi = '';
+            this.form.no_surat = '';
+          }
+        }
+        this.fetchNextMetadata();
+      },
+
+      addDisposisiPegawai: function () {
+        var val = String(this.selectedDisposisiPegawai || '').trim();
+        if (!val) return;
+        if (!Array.isArray(this.form.metadata_khusus.disposisi.kepada)) {
+          this.form.metadata_khusus.disposisi.kepada = [];
+        }
+        if (this.form.metadata_khusus.disposisi.kepada.indexOf(val) === -1) {
+          this.form.metadata_khusus.disposisi.kepada.push(val);
+        }
+        this.selectedDisposisiPegawai = '';
+      },
+
+      removeDisposisiPegawai: function (idx) {
+        if (Array.isArray(this.form.metadata_khusus.disposisi.kepada)) {
+          this.form.metadata_khusus.disposisi.kepada.splice(idx, 1);
+        }
+      },
+
+      resetForm: function (tipe) {
+        var t = String(tipe || this.form.tipe_arsip || 'MASUK').trim().toUpperCase();
+        var today = new Date().toISOString().split('T')[0];
+        this.hasDisposisi = false;
+        this.selectedDisposisiPegawai = '';
+        this.klasifikasiSearch = '';
+        var defaultKode = t === 'KELUAR' ? 'TU.01.02' : (t === 'BERITA_ACARA' ? 'MD.01.02.01' : '');
+        this.form = {
+          id: '',
+          tipe_arsip: t,
+          no_urut: '',
+          kode_klasifikasi: defaultKode,
+          sifat_surat: 'B',
+          kategori: t === 'BERITA_ACARA' ? 'BERITA_ACARA' : 'BIASA',
+          tgl_utama: today,
+          no_surat: '',
+          tgl_surat: today,
+          pihak: '',
+          ringkasan: '',
+          keterangan: '',
+          drive_file_id: '',
+          drive_file_name: '',
+          pengunggah: '',
+          expected_updated_at: '',
+          metadata_khusus: {
+            tgl_acara: '',
+            waktu_acara: '',
+            tempat_acara: '',
+            agenda_acara: '',
+            disposisi_ke: '',
+            disposisi: { sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }
+          }
+        };
+        this.uploadFileObj = null;
+        var fileInput = document.getElementById('input-arsip-file-native');
+        if (fileInput) fileInput.value = '';
+        this.fetchNextMetadata();
+      },
+
+      loadForEdit: function (doc) {
+        var compat = window.DIGARSARI_COMPAT;
+        var meta = compat
+          ? compat.parseMetadata(doc.metadata || doc.metadata_json || doc.rincian_kegiatan || {})
+          : (doc.metadata || {});
+        if (compat) meta = compat.mergeActivityMetadata(meta);
+        var oldDisp = meta.disposisi || {};
+        if (typeof oldDisp === 'string') {
+          try { oldDisp = JSON.parse(oldDisp); } catch (e) { oldDisp = {}; }
+        }
+        var kepadaArr = Array.isArray(oldDisp.kepada)
+          ? oldDisp.kepada.filter(Boolean)
+          : (oldDisp.kepada ? [String(oldDisp.kepada).trim()] : []);
+
+        this.selectedDisposisiPegawai = '';
+        this.klasifikasiSearch = '';
+        this.hasDisposisi = Boolean(
+          kepadaArr.length > 0 ||
+          (oldDisp.catatan && String(oldDisp.catatan).trim() !== '') ||
+          oldDisp.tanggapan ||
+          oldDisp.proses ||
+          oldDisp.koordinasi ||
+          (meta.disposisi_ke && String(meta.disposisi_ke).trim() !== '')
+        );
+
+        var docType = String(doc.type || 'MASUK').trim().toUpperCase();
+        var parsedKode = String(doc.kode_klasifikasi || meta.kode_klasifikasi || '').trim();
+        if (!parsedKode && docType !== 'MASUK') {
+          parsedKode = docType === 'KELUAR' ? 'TU.01.02' : 'MD.01.02.01';
+        }
+        var parsedSifat = String(doc.sifat_surat || meta.sifat_surat || '').trim().toUpperCase();
+        if (docType === 'KELUAR' && !parsedSifat && doc.no_surat) {
+          var prefixMatch = String(doc.no_surat).trim().match(/^(B|T|R|SR)\//i);
+          if (prefixMatch) parsedSifat = prefixMatch[1].toUpperCase();
+        }
+        if (['B', 'T', 'R', 'SR'].indexOf(parsedSifat) === -1) parsedSifat = 'B';
+
+        this.form = {
+          id: doc.id || '',
+          tipe_arsip: docType,
+          no_urut: doc.no_urut || '',
+          kode_klasifikasi: docType === 'MASUK' ? '' : parsedKode,
+          sifat_surat: parsedSifat,
+          kategori: doc.kategori || 'BIASA',
+          tgl_utama: doc.tgl_utama || '',
+          no_surat: doc.no_surat || '',
+          tgl_surat: doc.tgl_surat || doc.tgl_utama || '',
+          pihak: doc.pihak || '',
+          ringkasan: doc.ringkasan || '',
+          keterangan: doc.ket || '',
+          drive_file_id: doc.file_id || '',
+          drive_file_name: doc.file_id ? ('Berkas Terlampir (' + doc.file_id.substring(0, 8) + '...)') : '',
+          pengunggah: doc.pengunggah || '',
+          expected_updated_at: doc.updated_stamp || '',
+          metadata_khusus: {
+            tgl_acara: meta.tgl_acara || meta.tanggal_acara || meta.tgl_kegiatan || '',
+            waktu_acara: meta.waktu_acara || meta.jam_acara || meta.waktu_kegiatan || '',
+            tempat_acara: meta.tempat_acara || meta.lokasi_acara || meta.tempat_kegiatan || '',
+            agenda_acara: meta.agenda_acara || meta.agenda_kegiatan || meta.susunan_acara || meta.uraian_kegiatan || '',
+            disposisi_ke: meta.disposisi_ke || '',
+            disposisi: Object.assign({ sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }, oldDisp, { kepada: kepadaArr })
+          }
+        };
+        this.uploadFileObj = null;
+        this.lastNoInfo = 'Mode Edit Dokumen (ID: ' + this.form.id.substring(0, 8) + ')';
+      },
+
+      fetchNextMetadata: function () {
+        if (this.form.id) return;
+        var self = this;
+        var store = this.$store && this.$store.app;
+        var yr = this.form.tgl_utama ? this.form.tgl_utama.split('-')[0] : ((store && store.selectedYear) || String(new Date().getFullYear()));
+        window.callApi('dokumen:nextMeta', { year: yr, tipe: this.form.tipe_arsip }, { silent: true })
+          .then(function (res) {
+            if (res && res.success) {
+              self.form.no_urut = res.nextNo || '001';
+              self.lastNoInfo = 'Nomor terakhir tahun ' + yr + ': ' + (res.lastNoSurat || '-');
+              if (self.showKlasifikasiBox && (!self.form.no_surat || !self.form.no_surat.trim())) {
+                self.applyGeneratedNomor();
+              }
+            }
+          })
+          .catch(function () {});
+      },
+
+      handleFileSelect: function (event) {
+        var files = event && event.target && event.target.files;
+        if (!files || files.length === 0) {
+          this.uploadFileObj = null;
+          return;
+        }
+        this.uploadFileObj = files[0];
+        this.form.drive_file_id = '';
+        this.form.drive_file_name = files[0].name;
+      },
+
+      pickDriveFile: function () {
+        var self = this;
+        if (typeof window.openDrivePickerModal === 'function') {
+          window.openDrivePickerModal(function (file) {
+            if (file && file.id) {
+              self.form.drive_file_id = file.id;
+              self.form.drive_file_name = file.name || file.id;
+              self.uploadFileObj = null;
+            }
+          });
+        }
+      },
+
+      submitDokumen: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.canEditCurrentDoc) {
+          if (store) store.notify('Akses Ditolak: Hanya Admin atau penginput dokumen ini yang dapat menyimpan perubahan.', 'error');
+          return;
+        }
+        if (!this.form.no_surat.trim() || !this.form.ringkasan.trim()) {
+          if (store) store.notify('Nomor surat/dokumen dan perihal/ringkasan wajib diisi.', 'warning');
+          return;
+        }
+        if (this.form.tipe_arsip !== 'BERITA_ACARA' && !this.form.pihak.trim()) {
+          if (store) store.notify((this.isSuratMasuk ? 'Pengirim' : 'Tujuan') + ' surat wajib diisi.', 'warning');
+          return;
+        }
+
+        this.submitting = true;
+        try {
+          var payload = JSON.parse(JSON.stringify(this.form));
+          payload.request_id = window.DIGARSARI_UTILS.generateRequestId('DOC');
+          payload.kode_desa = this.kodeDesaAktif;
+          if (!this.showKlasifikasiBox) {
+            payload.kode_klasifikasi = '';
+            payload.sifat_surat = '';
+          } else if (payload.tipe_arsip !== 'KELUAR') {
+            payload.sifat_surat = '';
+          }
+          payload.metadata_khusus.kode_klasifikasi = payload.kode_klasifikasi || '';
+          payload.metadata_khusus.sifat_surat = payload.sifat_surat || '';
+
+          if (payload.kategori !== 'UNDANGAN') {
+            payload.metadata_khusus.tgl_acara = '';
+            payload.metadata_khusus.waktu_acara = '';
+            payload.metadata_khusus.tempat_acara = '';
+            payload.metadata_khusus.agenda_acara = '';
+          }
+
+          if (!this.isSuratMasuk || !this.hasDisposisi) {
+            payload.metadata_khusus.disposisi_ke = '';
+            delete payload.metadata_khusus.disposisi;
+          } else {
+            payload.metadata_khusus.disposisi_ke = (payload.metadata_khusus.disposisi.kepada || []).join(', ');
+          }
+
+          if (this.uploadFileObj) {
+            if (store) store.setLoading(true, 'Mengompresi & mengunggah lampiran...');
+            var compressed = await window.DIGARSARI_UTILS.compressImageFile(this.uploadFileObj, {
+              maxWidth: 1600,
+              maxHeight: 1600,
+              quality: 0.82
+            });
+            payload.file_base64 = compressed.base64;
+            payload.file_name = compressed.fileName;
+            payload.mime_type = compressed.mimeType;
+          }
+
+          var res = await window.callApi('dokumen:save', payload, { loadingText: 'Menyimpan arsip ke database...' });
+          if (res && res.success) {
+            if (store) {
+              store.notify(res.message || 'Dokumen berhasil disimpan!', 'success');
+              await store.refreshAllData(true);
+            }
+            this.resetForm(this.form.tipe_arsip);
+            if (store) store.navTo('buku-administrasi');
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan dokumen.', 'error');
+          }
+        } catch (err) {
+          if (store) store.notify((err && err.message) || 'Terjadi kesalahan saat menyimpan.', 'error');
+        } finally {
+          this.submitting = false;
+          if (store) store.setLoading(false);
+        }
+      }
+    };
+  };
+
+  document.addEventListener('alpine:init', function () {
+    if (window.Alpine && typeof window.Alpine.data === 'function') {
+      window.Alpine.data('inputArsipModule', window.inputArsipModule);
+    }
+  });
+})();
+</script>

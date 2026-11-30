@@ -1,0 +1,538 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — fe.08_Dokumentasi.html (Layer 3: Modul Dokumentasi ↔ 06D_)   -->
+<!-- Cakupan: Galeri Album Foto Kegiatan, Kompresi Canvas, Orphan Cleanup      -->
+<!-- ========================================================================= -->
+
+<section id="view-dokumentasi"
+         x-show="$store.app.activeView === 'dokumentasi'"
+         x-data="dokumentasiModule()"
+         @keydown.escape.window="if (lightboxOpen) lightboxOpen = false; else if (uploadModalOpen && !uploading) uploadModalOpen = false;"
+         @keydown.left.window="if (lightboxOpen) prevLightboxPhoto()"
+         @keydown.right.window="if (lightboxOpen) nextLightboxPhoto()"
+         class="view-panel space-y-5">
+
+  <!-- Toolbar Galeri Dokumentasi -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
+    <div class="relative w-full sm:w-80">
+      <span class="material-symbols-outlined text-slate-400 text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+      <input type="text"
+             x-model="searchDok"
+             placeholder="Cari judul kegiatan, lokasi, atau nomor surat..."
+             class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs">
+    </div>
+
+    <button type="button"
+            x-show="$store.app.canMutate"
+            @click="openNewAlbumModal()"
+            class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer">
+      <span class="material-symbols-outlined text-[18px]">add_a_photo</span>
+      <span>Buat Album Kegiatan</span>
+    </button>
+  </div>
+
+  <!-- Grid Kartu Album Kegiatan -->
+  <template x-if="filteredAlbums.length === 0">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl p-12 text-center border border-slate-200 dark:border-slate-800">
+      <span class="material-symbols-outlined text-5xl text-slate-300">photo_library</span>
+      <p class="text-sm font-bold text-slate-600 dark:text-slate-300 mt-2">
+        Belum ada album dokumentasi kegiatan pada tahun ini.
+      </p>
+    </div>
+  </template>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    <template x-for="alb in filteredAlbums" :key="alb.id">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col group">
+        <!-- Sampul Foto -->
+        <div @click="alb.photos && alb.photos.length > 0 && openLightbox(alb, 0)"
+             class="relative h-48 bg-slate-100 dark:bg-slate-800 overflow-hidden cursor-pointer">
+          <template x-if="alb.photos && alb.photos.length > 0">
+            <img :src="alb.photos[0].thumb_url"
+                 :alt="alb.judul_kegiatan"
+                 loading="lazy"
+                 onerror="this.src='https://placehold.co/600x400/e2e8f0/475569?text=Foto+Kegiatan'"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+          </template>
+          <template x-if="!alb.photos || alb.photos.length === 0">
+            <div class="w-full h-full flex flex-col items-center justify-center text-slate-400">
+              <span class="material-symbols-outlined text-4xl">image_not_supported</span>
+              <span class="text-[11px] font-semibold mt-1">Tanpa Foto Sampul</span>
+            </div>
+          </template>
+          <div class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-slate-900/75 text-white text-[11px] font-bold flex items-center gap-1">
+            <span class="material-symbols-outlined text-[15px]">photo_camera</span>
+            <span x-text="((alb.photos && alb.photos.length) || alb.jumlah_foto || 0) + ' Foto'"></span>
+          </div>
+          <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-indigo-600/90 text-white text-[10px] font-bold">
+            <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(alb.tgl_kegiatan)"></span>
+          </div>
+        </div>
+
+        <!-- Info Album -->
+        <div class="p-4 flex-1 flex flex-col justify-between">
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white line-clamp-2" x-text="alb.judul_kegiatan"></h3>
+            <p class="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
+              <span class="material-symbols-outlined text-[14px]">location_on</span>
+              <span class="truncate" x-text="alb.lokasi_kegiatan || '-'"></span>
+            </p>
+            <p x-show="alb.nomor_referensi && alb.nomor_referensi !== '-'"
+               class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1 flex items-center gap-1">
+              <span class="material-symbols-outlined text-[14px]">link</span>
+              <span class="truncate" x-text="'Ref: ' + alb.nomor_referensi"></span>
+            </p>
+            <p x-show="alb.deskripsi"
+               class="text-xs text-slate-600 dark:text-slate-300 mt-2 line-clamp-2"
+               x-text="alb.deskripsi"></p>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <button type="button"
+                    @click="$store.app.openDocumentHub('DOKUMENTASI', alb.id)"
+                    class="text-xs font-bold text-indigo-600 hover:underline flex items-center gap-1 cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">hub</span>
+              <span>Relasi Arsip</span>
+            </button>
+
+            <div class="flex items-center gap-1">
+              <a x-show="alb.folder_drive_url"
+                 :href="alb.folder_drive_url"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 title="Buka Folder Google Drive"
+                 class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50">
+                <span class="material-symbols-outlined text-[18px]">folder_open</span>
+              </a>
+              <button type="button"
+                      x-show="$store.app.canMutate"
+                      @click="openEditAlbumModal(alb)"
+                      title="Edit Album"
+                      class="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">edit</span>
+              </button>
+              <button type="button"
+                      x-show="$store.app.canMutate"
+                      @click="deleteAlbum(alb)"
+                      title="Hapus Album"
+                      class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+
+  <!-- MODAL UPLOAD / EDIT ALBUM DOKUMENTASI -->
+  <div x-show="uploadModalOpen"
+       style="display: none;"
+       class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-black text-slate-900 dark:text-white"
+            x-text="albumForm.id ? 'Edit Album Dokumentasi' : 'Unggah Album Dokumentasi Kegiatan'"></h3>
+        <button type="button"
+                :disabled="uploading"
+                @click="uploadModalOpen = false"
+                class="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Judul Kegiatan</label>
+          <input type="text"
+                 x-model="albumForm.judul_kegiatan"
+                 placeholder="Contoh: Musyawarah Desa RKPDes Tahun 2026"
+                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold">
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tanggal Kegiatan</label>
+            <input type="date"
+                   x-model="albumForm.tgl_kegiatan"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Lokasi Kegiatan</label>
+            <input type="text"
+                   x-model="albumForm.lokasi_kegiatan"
+                   placeholder="Aula Kantor Desa Selasari"
+                   class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Deskripsi / Catatan Kegiatan</label>
+          <textarea rows="2"
+                    x-model="albumForm.deskripsi"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+        </div>
+
+        <!-- Pilih Foto Baru -->
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-dashed border-slate-300">
+          <label class="flex flex-col items-center justify-center cursor-pointer py-2">
+            <span class="material-symbols-outlined text-3xl text-indigo-600">cloud_upload</span>
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">Pilih Foto Kegiatan (Maks. 30 Foto)</span>
+            <span class="text-[11px] text-slate-400">Otomatis dikompresi (maks 1600px) agar unggahan cepat</span>
+            <input id="dok-album-file-input"
+                   type="file"
+                   multiple
+                   accept="image/jpeg,image/png,image/webp"
+                   @change="handlePhotosSelected($event)"
+                   class="hidden">
+          </label>
+
+          <template x-if="pendingFiles.length > 0">
+            <div class="mt-3 space-y-2 max-h-40 overflow-y-auto">
+              <template x-for="(pf, pIdx) in pendingFiles" :key="pIdx">
+                <div class="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200 text-xs">
+                  <span class="font-bold text-indigo-600" x-text="(pIdx + 1) + '.'"></span>
+                  <span class="truncate max-w-[140px]" x-text="pf.file.name"></span>
+                  <input type="text"
+                         x-model="pf.caption"
+                         placeholder="Keterangan foto (opsional)"
+                         class="flex-1 px-2 py-1 border border-slate-200 rounded text-xs">
+                  <button type="button"
+                          :disabled="uploading"
+                          @click="pendingFiles.splice(pIdx, 1)"
+                          title="Batalkan foto ini"
+                          class="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]">close</span>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+
+        <!-- Foto yang Sudah Tersimpan (Mode Edit) -->
+        <template x-if="albumForm.photos.length > 0">
+          <div>
+            <p class="text-xs font-bold text-slate-500 mb-2">
+              Foto Tersimpan (<span x-text="albumForm.photos.length"></span>):
+            </p>
+            <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
+              <template x-for="(ph, idx) in albumForm.photos" :key="ph.file_id || idx">
+                <div class="relative aspect-square rounded-lg overflow-hidden border border-slate-200 group">
+                  <img :src="ph.thumb_url" class="w-full h-full object-cover">
+                  <button type="button"
+                          :disabled="uploading"
+                          @click="albumForm.photos.splice(idx, 1)"
+                          class="absolute top-1 right-1 bg-rose-600 text-white rounded-full p-0.5 opacity-90 hover:opacity-100 cursor-pointer">
+                    <span class="material-symbols-outlined text-[14px]">close</span>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <div x-show="uploading"
+             class="p-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-2">
+          <div class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+          <span x-text="uploadProgressText"></span>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+        <button type="button"
+                :disabled="uploading"
+                @click="uploadModalOpen = false"
+                class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">
+          Batal
+        </button>
+        <button type="button"
+                :disabled="uploading"
+                @click="saveAlbumAndUpload()"
+                class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer">
+          <span x-text="uploading ? 'Mengunggah...' : 'Simpan Album'"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL LIGHTBOX GALERI FOTO -->
+  <div x-show="lightboxOpen && lightboxAlbum"
+       style="display: none;"
+       class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-4">
+    <div class="max-w-4xl w-full flex items-center justify-between text-white mb-3">
+      <div>
+        <h4 class="text-sm font-bold" x-text="lightboxAlbum ? lightboxAlbum.judul_kegiatan : ''"></h4>
+        <p class="text-xs text-slate-400"
+           x-text="(lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos.length) ? ('Foto ' + (lightboxIndex + 1) + ' dari ' + lightboxAlbum.photos.length) : ''"></p>
+      </div>
+      <button type="button"
+              @click="lightboxOpen = false"
+              class="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="relative max-w-4xl w-full flex items-center justify-center">
+      <button type="button"
+              x-show="lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos.length > 1"
+              @click="prevLightboxPhoto()"
+              class="absolute left-2 p-2.5 rounded-full bg-black/60 text-white hover:bg-black cursor-pointer">
+        <span class="material-symbols-outlined">chevron_left</span>
+      </button>
+
+      <img x-show="lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos[lightboxIndex]"
+           :src="(lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos[lightboxIndex]) ? lightboxAlbum.photos[lightboxIndex].thumb_url : ''"
+           class="max-h-[72vh] rounded-2xl object-contain shadow-2xl">
+
+      <button type="button"
+              x-show="lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos.length > 1"
+              @click="nextLightboxPhoto()"
+              class="absolute right-2 p-2.5 rounded-full bg-black/60 text-white hover:bg-black cursor-pointer">
+        <span class="material-symbols-outlined">chevron_right</span>
+      </button>
+    </div>
+
+    <p class="text-xs text-slate-200 mt-3 text-center"
+       x-text="(lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos[lightboxIndex]) ? (lightboxAlbum.photos[lightboxIndex].caption || '') : ''"></p>
+  </div>
+</section>
+
+<script>
+(function () {
+  'use strict';
+
+  window.dokumentasiModule = function () {
+    var todayStr = new Date().toISOString().split('T')[0];
+
+    return {
+      searchDok: '',
+      uploadModalOpen: false,
+      lightboxOpen: false,
+      lightboxAlbum: null,
+      lightboxIndex: 0,
+      uploading: false,
+      uploadProgressText: '',
+
+      albumForm: {
+        id: '',
+        sumber_tipe: 'UMUM',
+        id_referensi: '',
+        nomor_referensi: '-',
+        judul_kegiatan: '',
+        tgl_kegiatan: todayStr,
+        lokasi_kegiatan: 'Desa Selasari',
+        deskripsi: '',
+        folder_drive_id: '',
+        folder_drive_url: '',
+        photos: [],
+        expected_updated_at: ''
+      },
+      pendingFiles: [],
+
+      init: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+
+        window.addEventListener('digarsari:open-dokumentasi-from-ref', function (e) {
+          self.openNewAlbumModal();
+          if (e && e.detail) {
+            self.albumForm.sumber_tipe = e.detail.sumber_tipe || 'AGENDA';
+            self.albumForm.id_referensi = e.detail.id_referensi || '';
+            self.albumForm.nomor_referensi = e.detail.nomor_referensi || '-';
+            self.albumForm.judul_kegiatan = e.detail.judul_kegiatan || '';
+            if (e.detail.tgl_kegiatan) self.albumForm.tgl_kegiatan = e.detail.tgl_kegiatan;
+            if (e.detail.lokasi_kegiatan) self.albumForm.lokasi_kegiatan = e.detail.lokasi_kegiatan;
+          }
+          if (store) store.navTo('dokumentasi');
+        });
+      },
+
+      get filteredAlbums() {
+        var store = this.$store && this.$store.app;
+        var q = String(this.searchDok || '').toLowerCase().trim();
+        return ((store && store.dokumentasiList) || []).filter(function (alb) {
+          if (!q) return true;
+          return (
+            String(alb.judul_kegiatan || '').toLowerCase().indexOf(q) !== -1 ||
+            String(alb.lokasi_kegiatan || '').toLowerCase().indexOf(q) !== -1 ||
+            String(alb.nomor_referensi || '').toLowerCase().indexOf(q) !== -1
+          );
+        });
+      },
+
+      openNewAlbumModal: function () {
+        this.albumForm = {
+          id: '',
+          sumber_tipe: 'UMUM',
+          id_referensi: '',
+          nomor_referensi: '-',
+          judul_kegiatan: '',
+          tgl_kegiatan: new Date().toISOString().split('T')[0],
+          lokasi_kegiatan: 'Desa Selasari',
+          deskripsi: '',
+          folder_drive_id: '',
+          folder_drive_url: '',
+          photos: [],
+          expected_updated_at: ''
+        };
+        this.pendingFiles = [];
+        var fileEl = document.getElementById('dok-album-file-input');
+        if (fileEl) fileEl.value = '';
+        this.uploadModalOpen = true;
+      },
+
+      openEditAlbumModal: function (alb) {
+        this.albumForm = JSON.parse(JSON.stringify(alb));
+        this.albumForm.photos = Array.isArray(this.albumForm.photos) ? this.albumForm.photos : [];
+        this.albumForm.expected_updated_at = alb.updated_at || '';
+        this.pendingFiles = [];
+        var fileEl = document.getElementById('dok-album-file-input');
+        if (fileEl) fileEl.value = '';
+        this.uploadModalOpen = true;
+      },
+
+      handlePhotosSelected: function (event) {
+        var store = this.$store && this.$store.app;
+        var files = Array.from((event && event.target && event.target.files) || []);
+        var maxAllowed = 30 - this.albumForm.photos.length;
+        if (maxAllowed <= 0) {
+          if (store) store.notify('Batas maksimal 30 foto per album telah tercapai.', 'warning');
+          return;
+        }
+        if (files.length > maxAllowed) {
+          if (store) store.notify('Maksimal 30 foto per album. Hanya ' + maxAllowed + ' foto pertama yang dipilih.', 'warning');
+          files = files.slice(0, maxAllowed);
+        }
+        this.pendingFiles = files.map(function (f) {
+          return { file: f, caption: '' };
+        });
+      },
+
+      saveAlbumAndUpload: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.albumForm.judul_kegiatan.trim()) {
+          if (store) store.notify('Judul kegiatan wajib diisi.', 'warning');
+          return;
+        }
+        if (this.albumForm.photos.length === 0 && this.pendingFiles.length === 0) {
+          if (store) store.notify('Pilih minimal 1 foto dokumentasi.', 'warning');
+          return;
+        }
+
+        this.uploading = true;
+        var newlyUploadedIds = [];
+        try {
+          for (var i = 0; i < this.pendingFiles.length; i++) {
+            var item = this.pendingFiles[i];
+            this.uploadProgressText = 'Mengompresi & mengunggah foto ' + (i + 1) + ' dari ' + this.pendingFiles.length + '...';
+
+            var compressed = await window.DIGARSARI_UTILS.compressImageFile(item.file, {
+              maxWidth: 1600,
+              maxHeight: 1600,
+              quality: 0.80
+            });
+
+            var upRes = await window.callApi('dokumentasi:uploadPhoto', {
+              album_id: this.albumForm.id,
+              folder_drive_id: this.albumForm.folder_drive_id,
+              tgl_kegiatan: this.albumForm.tgl_kegiatan,
+              judul_kegiatan: this.albumForm.judul_kegiatan,
+              index: this.albumForm.photos.length + 1,
+              file_base64: compressed.base64,
+              file_name: compressed.fileName,
+              mime_type: compressed.mimeType,
+              caption: item.caption
+            }, { silent: true, timeout: 60000 });
+
+            if (!upRes || !upRes.success) {
+              throw new Error((upRes && upRes.message) || ('Gagal mengunggah foto ke-' + (i + 1)));
+            }
+
+            this.albumForm.folder_drive_id = upRes.folder_drive_id;
+            this.albumForm.folder_drive_url = upRes.folder_drive_url;
+            this.albumForm.photos.push(upRes.photo);
+            if (upRes.photo && upRes.photo.file_id) {
+              newlyUploadedIds.push(upRes.photo.file_id);
+            }
+          }
+
+          this.uploadProgressText = 'Menyimpan metadata album ke database...';
+          var savePayload = Object.assign({}, this.albumForm, {
+            request_id: window.DIGARSARI_UTILS.generateRequestId('DOK')
+          });
+
+          var metaRes = await window.callApi('dokumentasi:saveMetadata', savePayload, { silent: true });
+          if (metaRes && metaRes.success) {
+            if (store) {
+              store.notify(metaRes.message || 'Album dokumentasi berhasil disimpan!', 'success');
+              await store.refreshAllData(true);
+            }
+            this.uploadModalOpen = false;
+            this.pendingFiles = [];
+          } else {
+            throw new Error((metaRes && metaRes.message) || 'Gagal menyimpan metadata album.');
+          }
+        } catch (err) {
+          if (newlyUploadedIds.length > 0 && typeof window.callApi === 'function') {
+            window.callApi('dokumentasi:cleanupOrphans', {
+              photoIds: newlyUploadedIds,
+              folderId: this.albumForm.folder_drive_id
+            }, { silent: true });
+          }
+          if (store) store.notify((err && err.message) || 'Terjadi kesalahan saat menyimpan album.', 'error');
+        } finally {
+          this.uploading = false;
+          this.uploadProgressText = '';
+        }
+      },
+
+      deleteAlbum: function (alb) {
+        var store = this.$store && this.$store.app;
+        if (!store) return;
+        store.askConfirm({
+          title: 'Hapus Album Dokumentasi?',
+          message: 'Album ' + alb.judul_kegiatan + ' beserta seluruh foto di Google Drive akan dihapus. Lanjutkan?',
+          confirmText: 'Ya, Hapus Album',
+          danger: true,
+          onConfirm: function () {
+            window.callApi('dokumentasi:delete', { id: alb.id }, { loadingText: 'Menghapus album dokumentasi...' })
+              .then(function (res) {
+                if (res && res.success) {
+                  store.notify(res.message, 'success');
+                  store.refreshAllData(true);
+                } else {
+                  store.notify(res.message, 'error');
+                }
+              });
+          }
+        });
+      },
+
+      openLightbox: function (alb, idx) {
+        if (!alb || !Array.isArray(alb.photos) || alb.photos.length === 0) return;
+        this.lightboxAlbum = alb;
+        this.lightboxIndex = idx || 0;
+        this.lightboxOpen = true;
+      },
+
+      prevLightboxPhoto: function () {
+        if (!this.lightboxAlbum || !Array.isArray(this.lightboxAlbum.photos) || this.lightboxAlbum.photos.length === 0) return;
+        var len = this.lightboxAlbum.photos.length;
+        this.lightboxIndex = (this.lightboxIndex - 1 + len) % len;
+      },
+
+      nextLightboxPhoto: function () {
+        if (!this.lightboxAlbum || !Array.isArray(this.lightboxAlbum.photos) || this.lightboxAlbum.photos.length === 0) return;
+        var len = this.lightboxAlbum.photos.length;
+        this.lightboxIndex = (this.lightboxIndex + 1) % len;
+      }
+    };
+  };
+
+  document.addEventListener('alpine:init', function () {
+    if (window.Alpine && typeof window.Alpine.data === 'function') {
+      window.Alpine.data('dokumentasiModule', window.dokumentasiModule);
+    }
+  });
+})();
+</script>

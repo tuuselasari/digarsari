@@ -1,0 +1,723 @@
+<script>
+/**
+ * ============================================================================
+ * DIGARSARI — fe.03_UiHelpers.html (Layer 1: UI Primitives & Print Engine)
+ * Tanggung Jawab:
+ * - Sanitasi XSS (escapeHtml), generator ID, & ekstraktor field metadata JSON.
+ * - Parsing & pemformatan tanggal Indonesia anti-geser timezone.
+ * - Kompresi gambar client-side sebelum unggah ke Google Drive.
+ * - Parser rincian kegiatan, disposisi, dan multi-penerima surat.
+ * - Builder Kop Surat Desa resmi & mesin cetak aman (executeSafePrint).
+ * - Namespace kompatibilitas DIGARSARI_UTILS, DIGARSARI_PROD, DIGARSARI_COMPAT.
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  var DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  var PRINT_MODES = [
+    'print-mode-agenda',
+    'print-mode-berita-acara',
+    'print-mode-buku-ekspedisi',
+    'print-mode-rekap-tugas',
+    'print-mode-spd-rekap-tugas',
+    'print-mode-buku-rekap-tugas',
+    'print-mode-pengantar',
+    'print-mode-ekspedisi',
+    'print-mode-tugas',
+    'print-mode-tugas-doc',
+    'print-mode-disposisi'
+  ];
+
+  var DEFAULT_LOGO = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130" width="110" height="115">' +
+    '<path d="M12 14 H108 V66 C108 98 60 122 60 122 C60 122 12 98 12 66 Z" fill="#0f294a" stroke="#d4af37" stroke-width="5"/>' +
+    '<path d="M20 22 H100 V64 C100 90 60 111 60 111 C60 111 20 90 20 64 Z" fill="#1e40af" stroke="#fff" stroke-width="1.5"/>' +
+    '<polygon points="60,28 63,37 73,37 65,43 68,52 60,46 52,52 55,43 47,37 57,37" fill="#facc15"/>' +
+    '<path d="M28 74 Q60 58 92 74 L92 84 Q60 68 28 84 Z" fill="#16a34a"/>' +
+    '<path d="M32 86 Q60 76 88 86 L82 94 Q60 86 38 94 Z" fill="#38bdf8"/>' +
+    '<text x="60" y="65" font-family="Arial,sans-serif" font-size="11" font-weight="bold" fill="#fff" text-anchor="middle">SELASARI</text></svg>'
+  );
+
+  /* ========================================================================= */
+  /* 1. CORE UTILITIES (ID, ESCAPING, METADATA & FIELD EXTRACTOR)              */
+  /* ========================================================================= */
+  function generateRequestId(prefix) {
+    var p = prefix || 'REQ';
+    return p + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+  }
+
+  function escapeHtml(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/\x3c/g, '&lt;')
+      .replace(/\x3e/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function parseMetadata(raw) {
+    if (!raw) return {};
+    if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+    if (typeof raw !== 'string') return {};
+    var clean = raw.trim();
+    if (!clean || clean === '-') return {};
+    try {
+      var parsed = JSON.parse(clean);
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function extractDocField(doc, keys) {
+    if (!doc || typeof doc !== 'object') return '';
+    var sources = [doc];
+    var nestedKeys = ['metadata', 'metadata_json', 'meta', 'detail', 'details', 'data', 'rincian_kegiatan'];
+    for (var n = 0; n < nestedKeys.length; n++) {
+      var parsed = parseMetadata(doc[nestedKeys[n]]);
+      if (Object.keys(parsed).length > 0) sources.push(parsed);
+    }
+
+    for (var s = 0; s < sources.length; s++) {
+      var src = sources[s];
+      var srcKeys = Object.keys(src);
+      for (var i = 0; i < keys.length; i++) {
+        var targetNorm = keys[i].toLowerCase().replace(/[^a-z0-9]/g, '');
+        for (var j = 0; j < srcKeys.length; j++) {
+          var actualKey = srcKeys[j];
+          var actualNorm = actualKey.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (actualNorm === targetNorm) {
+            var val = src[actualKey];
+            if (val !== undefined && val !== null && String(val).trim() !== '') {
+              return String(val).trim();
+            }
+          }
+        }
+      }
+    }
+    return '';
+  }
+
+  function getBuktiStatusState(meta) {
+    var m = parseMetadata(meta);
+    if (m.bukti_status) return String(m.bukti_status).toUpperCase();
+    return m.bukti_file_id ? 'MENUNGGU_VERIFIKASI' : 'BELUM_ADA';
+  }
+
+  /* ========================================================================= */
+  /* 2. DATE PARSING & FORMATTING (ANTI-GESER TIMEZONE)                        */
+  /* ========================================================================= */
+  function parseDate(value) {
+    if (!value && value !== 0) return null;
+    if (value instanceof Date && !isNaN(value.getTime())) return value;
+    var s = String(value).trim();
+    if (!s) return null;
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    m = s.match(/^(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    var d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function formatDateIndoLong(value) {
+    if (!value) return '-';
+    var clean = String(value).trim().split('T')[0];
+    var parts = clean.split('-');
+    if (parts.length === 3 && parts[0].length === 4) {
+      var mIdx = parseInt(parts[1], 10) - 1;
+      var day = parseInt(parts[2], 10);
+      if (!isNaN(mIdx) && mIdx >= 0 && mIdx <= 11 && !isNaN(day)) {
+        return day + ' ' + MONTHS[mIdx] + ' ' + parts[0];
+      }
+    }
+    var d = parseDate(value);
+    return d ? (d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear()) : clean;
+  }
+
+  function formatDateFull(value) {
+    var d = parseDate(value);
+    return d ? (DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear()) : (value ? String(value) : '-');
+  }
+
+  function formatDateShort(value) {
+    if (!value) return '-';
+    var clean = String(value).trim().split('T')[0];
+    var parts = clean.split('-');
+    if (parts.length === 3 && parts[0].length === 4) {
+      return parts[2] + '-' + parts[1] + '-' + parts[0];
+    }
+    var d = parseDate(value);
+    if (!d) return clean;
+    return ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear();
+  }
+
+  function formatDateISO(value) {
+    var d = parseDate(value);
+    if (!d) return '';
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function formatDateShortMonth(value) {
+    var d = parseDate(value);
+    return d ? (d.getDate() + ' ' + MONTHS_SHORT[d.getMonth()]) : (value ? String(value) : '-');
+  }
+
+  function formatDateTimeID(value) {
+    var d = parseDate(value);
+    if (!d) return value ? String(value) : '-';
+    return formatDateShort(formatDateISO(d)) + ' ' +
+      ('0' + d.getHours()).slice(-2) + ':' +
+      ('0' + d.getMinutes()).slice(-2) + ':' +
+      ('0' + d.getSeconds()).slice(-2);
+  }
+
+  function getItemMonthString(value) {
+    var d = parseDate(value);
+    if (d) return ('0' + (d.getMonth() + 1)).slice(-2);
+    var s = String(value || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(5, 7);
+    if (/^\d{2}-\d{2}-\d{4}/.test(s)) return s.slice(3, 5);
+    return '';
+  }
+
+  function getItemYearString(value) {
+    var d = parseDate(value);
+    if (d) return String(d.getFullYear());
+    var s = String(value || '').trim();
+    var mIso = s.match(/^(\d{4})-/);
+    if (mIso) return mIso[1];
+    var mIndo = s.match(/-(\d{4})$/);
+    if (mIndo) return mIndo[1];
+    return '';
+  }
+
+  function getMonthLabelIndonesian(monthCode) {
+    var idx = parseInt(String(monthCode || '').padStart(2, '0'), 10) - 1;
+    return (idx >= 0 && idx < 12) ? ('BULAN ' + MONTHS[idx].toUpperCase()) : '';
+  }
+
+  function getKegiatanStatus(value) {
+    var d = parseDate(value);
+    if (!d) return 'SELESAI';
+    var target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var tomorrow = today + 86400000;
+    return target === today ? 'HARI_INI' : (target === tomorrow ? 'BESOK' : (target > tomorrow ? 'MENDATANG' : 'SELESAI'));
+  }
+
+  /* ========================================================================= */
+  /* 3. IMAGE COMPRESSION                                                      */
+  /* ========================================================================= */
+  function compressImageFile(file, options) {
+    options = options || {};
+    var maxWidth = options.maxWidth || 1600;
+    var maxHeight = options.maxHeight || 1600;
+    var quality = options.quality || 0.80;
+    return new Promise(function (resolve, reject) {
+      if (!file) return reject(new Error('Berkas tidak ditemukan.'));
+      if (!file.type || file.type.indexOf('image/') !== 0) {
+        var rawReader = new FileReader();
+        rawReader.onload = function (e) {
+          resolve({ base64: e.target.result, fileName: file.name, mimeType: file.type || 'application/octet-stream', compressed: false });
+        };
+        rawReader.onerror = function () { reject(new Error('Gagal membaca berkas.')); };
+        rawReader.readAsDataURL(file);
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function (event) {
+        var img = new Image();
+        img.onload = function () {
+          var width = img.width;
+          var height = img.height;
+          if (width > maxWidth || height > maxHeight) {
+            var ratio = Math.min(maxWidth / width, maxHeight / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          var canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          var outputMime = (file.type === 'image/png') ? 'image/png' : 'image/jpeg';
+          var dataUrl = canvas.toDataURL(outputMime, quality);
+          var cleanName = file.name.replace(/\.[^.]+$/, '') + (outputMime === 'image/png' ? '.png' : '.jpg');
+          resolve({ base64: dataUrl, fileName: cleanName, mimeType: outputMime, compressed: true });
+        };
+        img.onerror = function () { reject(new Error('Gagal memproses gambar.')); };
+        img.src = event.target.result;
+      };
+      reader.onerror = function () { reject(new Error('Gagal membaca file gambar.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* ========================================================================= */
+  /* 4. ACTIVITY METADATA & RECIPIENT PARSERS                                  */
+  /* ========================================================================= */
+  function mergeActivityMetadata(meta) {
+    var base = parseMetadata(meta);
+    var nested = parseMetadata(base.rincian_kegiatan || base.kegiatan || base.detail_kegiatan || base.acara || {});
+    return Object.assign({}, base, nested);
+  }
+
+  function extractActivityDetails(item) {
+    item = item || {};
+    var merged = mergeActivityMetadata(item.metadata || item.metadata_json || item.rincian_kegiatan || '');
+    var dateRaw = merged.tgl_acara || merged.tanggal_acara || merged.tgl_kegiatan || merged.tanggal_kegiatan || merged.tgl || merged.tanggal || '';
+    var disposition = parseMetadata(merged.disposisi);
+    var recipients = disposition.kepada;
+    if (!Array.isArray(recipients)) {
+      recipients = recipients ? String(recipients).split(/[\n;,]+/).map(function (x) { return x.trim(); }).filter(Boolean) : [];
+    }
+
+    var expected = [];
+    if (disposition.tanggapan) expected.push('Tanggapan/Saran');
+    if (disposition.proses) expected.push('Proses Tindak Lanjut');
+    if (disposition.koordinasi) expected.push('Koordinasi');
+
+    var summary = [];
+    if (disposition.sifat) summary.push('Sifat: ' + disposition.sifat);
+    if (recipients.length) summary.push('Kepada: ' + recipients.join(', '));
+    if (expected.length) summary.push('Harapan: ' + expected.join(', '));
+    if (disposition.catatan) summary.push('Catatan: ' + disposition.catatan);
+
+    var known = {
+      tgl_acara:1,tanggal_acara:1,tgl_kegiatan:1,tanggal_kegiatan:1,tgl:1,tanggal:1,
+      waktu_acara:1,jam_acara:1,waktu_kegiatan:1,jam_kegiatan:1,waktu:1,jam:1,
+      tempat_acara:1,lokasi_acara:1,tempat_kegiatan:1,lokasi_kegiatan:1,tempat:1,lokasi:1,
+      agenda_acara:1,agenda_kegiatan:1,susunan_acara:1,uraian_kegiatan:1,rincian:1,
+      rincian_kegiatan:1,kegiatan:1,detail_kegiatan:1,acara:1,
+      disposisi:1,disposisi_ke:1,diteruskan_ke:1,disposisi_kepada:1,
+      id_surat_masuk:1,id_referensi:1,nomor_referensi:1,
+      bukti_file_id:1,bukti_jenis:1,bukti_tgl_terima:1,bukti_penerima:1,bukti_catatan:1,
+      bukti_status:1,bukti_uploaded_by:1,bukti_uploaded_at:1,bukti_verified_by:1,bukti_verified_at:1,bukti_verif_note:1
+    };
+
+    var extras = [];
+    Object.keys(merged).forEach(function (key) {
+      if (known[key]) return;
+      var val = merged[key];
+      if (val === null || val === undefined || val === '' || typeof val === 'object') return;
+      var label = key.replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      extras.push(label + ': ' + String(val).trim());
+    });
+
+    var waktu = String(merged.waktu_acara || merged.jam_acara || merged.waktu_kegiatan || merged.jam_kegiatan || merged.waktu || merged.jam || '').trim();
+    var tempat = String(merged.tempat_acara || merged.lokasi_acara || merged.tempat_kegiatan || merged.lokasi_kegiatan || merged.tempat || merged.lokasi || '').trim();
+    var agenda = String(merged.agenda_acara || merged.agenda_kegiatan || merged.susunan_acara || merged.uraian_kegiatan || merged.rincian || '').trim();
+
+    return {
+      hasAny: Boolean(dateRaw || waktu || tempat || agenda || summary.length || extras.length),
+      tanggalRaw: dateRaw,
+      tanggalISO: dateRaw ? formatDateISO(dateRaw) : '',
+      tanggal: dateRaw ? formatDateFull(dateRaw) : '',
+      waktu: waktu,
+      tempat: tempat,
+      agenda: agenda,
+      disposisi: summary.join(' | '),
+      disposisiSummary: summary.join(' | '),
+      disposisiData: disposition,
+      extraPairs: extras,
+      metadata: merged
+    };
+  }
+
+  function getMetadataDisplay(item) {
+    item = item || {};
+    var meta = mergeActivityMetadata(item.metadata || item.metadata_json || item.rincian_kegiatan || {});
+    var details = extractActivityDetails(Object.assign({}, item, { metadata: meta }));
+    var rows = [];
+    if (details.tanggal) rows.push({ label: 'Tanggal Kegiatan', value: details.tanggal });
+    if (details.waktu) rows.push({ label: 'Waktu', value: details.waktu });
+    if (details.tempat) rows.push({ label: 'Tempat', value: details.tempat });
+    if (details.agenda) rows.push({ label: 'Agenda / Rincian', value: details.agenda });
+    if (details.disposisiSummary) rows.push({ label: 'Disposisi', value: details.disposisiSummary });
+    (details.extraPairs || []).forEach(function (pair) {
+      var at = pair.indexOf(':');
+      rows.push({
+        label: at > -1 ? pair.substring(0, at).trim() : 'Metadata',
+        value: at > -1 ? pair.substring(at + 1).trim() : pair
+      });
+    });
+    return { hasAny: rows.length > 0, rows: rows, metadata: meta, details: details };
+  }
+
+  function splitRecipientLines(fullText, explicitCq) {
+    var t = String(fullText || '').replace(/^\s*(?:Kepada|Tujuan)\s*:\s*/i, '').trim();
+    var cq = String(explicitCq || '').trim();
+
+    if (!cq && t.indexOf('\n') !== -1) {
+      var lines = t.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+      if (lines.length > 1) {
+        t = lines[0];
+        cq = lines.slice(1).join(', ');
+      }
+    }
+
+    if (!cq && t) {
+      var match = t.match(/^(.*?)\s+((?:c\.?\s*q\.?|u\.?\s*p\.?|melalui)\s*[:.]?\s*.+)$/i);
+      if (match) {
+        t = match[1].trim();
+        cq = match[2].trim();
+      }
+    }
+
+    if (cq && !/^(?:c\.?\s*q\.?|u\.?\s*p\.?|melalui)\b/i.test(cq)) {
+      cq = 'c.q. ' + cq;
+    }
+
+    return { utama: t, jalur: cq };
+  }
+
+  function parseMultiRecipient(raw) {
+    if (!raw) return [];
+    return String(raw).replace(/^\s*(?:Kepada|Tujuan|Dari)\s*:\s*/i, '').trim()
+      .split(/\r?\n|;|\/\/|(?:\s+\|\s+)/)
+      .map(function (part) {
+        return String(part || '').replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').replace(/,\s*$/, '').trim();
+      })
+      .filter(Boolean);
+  }
+
+  function formatMultiRecipient(raw) {
+    var list = parseMultiRecipient(raw);
+    if (!list.length) return '-';
+    if (list.length === 1) return list[0];
+    if (list.length === 2) return list[0] + ', dan ' + list[1];
+    return list.slice(0, -1).join(', ') + ', dst, dan ' + list[list.length - 1];
+  }
+
+  function buildDasarSuratText(item) {
+    if (!item) return '-';
+    var no = item.no_surat || '-';
+    var date = formatDateIndoLong(item.tgl_surat || item.tgl_utama);
+    var pihak = String(item.pihak || '').replace(/^\s*(?:Kepada|Dari)\s*:\s*/i, '').trim();
+    var docType = String(item.type || item.tipe || '').toUpperCase();
+    if (docType === 'MASUK' && pihak && pihak !== '-') {
+      return 'Surat dari ' + pihak + ' No. ' + no + ' tanggal ' + date + '.';
+    }
+    if (docType === 'BERITA_ACARA' || docType === 'BA') {
+      return 'Berita Acara No. ' + no + ' tanggal ' + date + '.';
+    }
+    return 'Surat No. ' + no + ' tanggal ' + date + '.';
+  }
+
+  /* ========================================================================= */
+  /* 5. KOP SURAT, PRINT ENGINE & VIEW HELPERS                                 */
+  /* ========================================================================= */
+  function getStore() {
+    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+  }
+
+  function getConfig() {
+    var store = getStore();
+    if (store && store.config && Object.keys(store.config).length > 0) return store.config;
+    return window.appConfigGlobal || {};
+  }
+
+  function getActiveYear() {
+    var store = getStore();
+    if (store && store.selectedYear) return String(store.selectedYear);
+    return String(new Date().getFullYear());
+  }
+
+  function syncYearLabels(yearStr) {
+    var yr = String(yearStr || getActiveYear());
+    var labels = document.querySelectorAll('.agenda-year-lbl');
+    for (var i = 0; i < labels.length; i++) labels[i].textContent = yr;
+  }
+
+  function buildKopSuratHtml(cfg) {
+    cfg = cfg || getConfig();
+    var kabupaten = String(cfg.KABUPATEN || 'PANGANDARAN').trim().toUpperCase().replace(/^KABUPATEN\s+/, '');
+    var kecamatan = String(cfg.KECAMATAN || 'PARIGI').trim().toUpperCase().replace(/^KECAMATAN\s+/, '');
+    var desaRaw = String(cfg.DESA || 'SELASARI').trim().toUpperCase();
+    var desaTitle = /^DESA\s+/.test(desaRaw) ? desaRaw : 'DESA ' + desaRaw;
+    var alamat = String(cfg.ALAMAT || 'Jalan Raya Selasari Nomor 987, Selasari, Parigi, Pangandaran, Kode Pos 46393').trim();
+    var kontak = String(cfg.KONTAK || '').trim();
+    var logo = String(cfg.LOGO_URL || '').trim() || DEFAULT_LOGO;
+    var lineKontak = kontak ? '<div style="font-size:12pt;font-family:Arial,sans-serif;color:#000;margin-top:1px;">' + escapeHtml(kontak) + '</div>' : '';
+
+    return '<div class="kop-surat-block" style="display:grid;grid-template-columns:110px 1fr;grid-template-rows:auto auto;column-gap:14px;row-gap:3px;width:100%;margin-bottom:10px;font-family:Arial,sans-serif;color:#000;">' +
+      '<div style="width:110px;display:flex;align-items:center;justify-content:center;">' +
+      '<img src="' + escapeHtml(logo) + '" alt="Logo ' + escapeHtml(kabupaten) + '" style="max-width:110px;max-height:115px;width:auto;height:auto;object-fit:contain;display:block;" onerror="if(this.src!==window.DEFAULT_LOCAL_LOGO_SVG){this.src=window.DEFAULT_LOCAL_LOGO_SVG;}else{this.style.display=\'none\';}">' +
+      '</div>' +
+      '<div style="min-width:0;align-self:end;text-align:center;line-height:1.2;padding-bottom:1px;">' +
+      '<div style="font-size:14pt;font-weight:normal;letter-spacing:.4px;">PEMERINTAH KABUPATEN ' + escapeHtml(kabupaten) + '</div>' +
+      '<div style="font-size:14pt;font-weight:normal;letter-spacing:.4px;">KECAMATAN ' + escapeHtml(kecamatan) + '</div>' +
+      '<div style="font-size:16pt;font-weight:bold;letter-spacing:.6px;margin-top:1px;">' + escapeHtml(desaTitle) + '</div>' +
+      '<div style="font-size:12pt;font-family:Arial,sans-serif;margin-top:1px;">' + escapeHtml(alamat) + '</div>' +
+      lineKontak +
+      '</div>' +
+      '<div style="grid-column:1/-1;line-height:0;"><div style="border-top:2.5px solid #000;width:100%;"></div><div style="border-top:.75px solid #000;width:100%;margin-top:2px;"></div></div>' +
+      '</div>';
+  }
+
+  function renderAllKopSurat(cfg) {
+    var html = buildKopSuratHtml(cfg);
+    var nodes = document.querySelectorAll('.kop-surat-placeholder');
+    for (var i = 0; i < nodes.length; i++) nodes[i].innerHTML = html;
+  }
+
+  function autoFitTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.max(el.scrollHeight || 24, 24) + 'px';
+  }
+
+  function fitAllPrintTextareas() {
+    var roots = document.querySelectorAll('.print-f4-page, #modal-lembar-disposisi, #print-area-disposisi');
+    for (var i = 0; i < roots.length; i++) {
+      var fields = roots[i].querySelectorAll('textarea');
+      for (var j = 0; j < fields.length; j++) autoFitTextarea(fields[j]);
+    }
+  }
+
+  function clearPrintModes() {
+    for (var i = 0; i < PRINT_MODES.length; i++) {
+      document.body.classList.remove(PRINT_MODES[i]);
+    }
+  }
+
+  function executeSafePrint(modeClass) {
+    var store = getStore();
+    if (!modeClass) {
+      if (store && typeof store.notify === 'function') store.notify('Mode cetak belum ditentukan.', 'error');
+      return;
+    }
+
+    var wasDark = document.documentElement.classList.contains('dark');
+    if (wasDark) document.documentElement.classList.remove('dark');
+
+    renderAllKopSurat(getConfig());
+    syncYearLabels();
+    fitAllPrintTextareas();
+    clearPrintModes();
+    document.body.classList.add(modeClass);
+
+    var cleaned = false;
+    var mql = window.matchMedia ? window.matchMedia('print') : null;
+
+    function cleanup() {
+      if (cleaned) return;
+      cleaned = true;
+      clearPrintModes();
+      if (wasDark || (store && store.isDarkMode)) document.documentElement.classList.add('dark');
+      window.removeEventListener('afterprint', cleanup);
+      if (mql) {
+        if (mql.removeEventListener) mql.removeEventListener('change', onMediaChange);
+        else if (mql.removeListener) mql.removeListener(onMediaChange);
+      }
+    }
+
+    function onMediaChange(event) {
+      if (!event.matches) cleanup();
+    }
+
+    window.addEventListener('afterprint', cleanup, { once: true });
+    if (mql) {
+      if (mql.addEventListener) mql.addEventListener('change', onMediaChange);
+      else if (mql.addListener) mql.addListener(onMediaChange);
+    }
+
+    setTimeout(function () { window.print(); }, 90);
+  }
+
+  function syncPrintModules() {
+    renderAllKopSurat(getConfig());
+    syncYearLabels();
+    if (typeof window.populateSuratKeluarOnlyDropdowns === 'function') {
+      try { window.populateSuratKeluarOnlyDropdowns(); } catch (e) {}
+    }
+    if (typeof window.filterBukuEkspedisiTable === 'function') {
+      try { window.filterBukuEkspedisiTable(); } catch (e) {}
+    }
+    if (typeof window.renderBukuAdminRekapTugasTable === 'function') {
+      try { window.renderBukuAdminRekapTugasTable(); } catch (e) {}
+    }
+  }
+
+  /* ========================================================================= */
+  /* 6. UNIFIED NAMESPACES & GLOBAL COMPATIBILITY EXPORTS                      */
+  /* ========================================================================= */
+  window.DEFAULT_LOCAL_LOGO_SVG = DEFAULT_LOGO;
+  window.escapeHtml = escapeHtml;
+  window.parseDocMetadataObject_ = parseMetadata;
+  window.extractActivityDetailsFromMetadata_ = extractActivityDetails;
+  window.getBuktiStatusState = getBuktiStatusState;
+  window.formatFullDayDateIndonesian = formatDateFull;
+  window.formatIndonesianDateLong = formatDateIndoLong;
+  window.formatIndonesianDateShortMonth = formatDateShortMonth;
+  window.formatDateToID = formatDateShort;
+  window.toDisplayDDMMYYYY = formatDateShort;
+  window.toISODateString = formatDateISO;
+  window.formatDateTimeToID = formatDateTimeID;
+  window.getItemMonthString = getItemMonthString;
+  window.getItemYearString = getItemYearString;
+  window.getMonthLabelIndonesian = getMonthLabelIndonesian;
+  window.getKegiatanStatus = getKegiatanStatus;
+  window.formatMultiTujuanDisplay = formatMultiRecipient;
+  window.parseMultiTujuanList = parseMultiRecipient;
+  window.buildDasarSuratText = buildDasarSuratText;
+  window.buildKopSuratHtmlFromConfig = buildKopSuratHtml;
+  window.renderAllKopSurat = renderAllKopSurat;
+  window.executeSafePrint = executeSafePrint;
+  window.syncPrintModules = syncPrintModules;
+  window.autoFitTextarea = autoFitTextarea;
+  window.autoFitEl = autoFitTextarea;
+
+  window.openDisposisiPopupModal = function (idOrDoc) {
+    if (idOrDoc && typeof idOrDoc === 'object' && typeof window.openDisposisiModal === 'function') {
+      return window.openDisposisiModal(idOrDoc);
+    }
+    var store = getStore();
+    var list = (store && store.suratMasukList) || [];
+    var found = list.find(function (d) { return String(d.id) === String(idOrDoc); });
+    if (found && typeof window.openDisposisiModal === 'function') {
+      return window.openDisposisiModal(found);
+    }
+    if (store && typeof store.notify === 'function') {
+      store.notify('Data surat masuk tidak ditemukan.', 'error');
+    }
+  };
+
+  window.printPengantarFromEkspedisiRow = function (skIdOrDoc) {
+    var store = getStore();
+    var targetId = (skIdOrDoc && typeof skIdOrDoc === 'object')
+      ? String(skIdOrDoc.id || '').trim()
+      : String(skIdOrDoc || '').trim();
+
+    if (!targetId) return;
+
+    // Resolusi objek dokumen Surat Keluar lengkap agar payload `doc` selalu tersedia
+    var targetDoc = (skIdOrDoc && typeof skIdOrDoc === 'object')
+      ? Object.assign({}, skIdOrDoc)
+      : null;
+
+    if (!targetDoc && store) {
+      var pools = [
+        store.suratKeluar,
+        store.suratKeluarList,
+        store.documents,
+        store.arsipKeluar
+      ];
+      for (var i = 0; i < pools.length; i++) {
+        if (Array.isArray(pools[i])) {
+          var found = pools[i].find(function (item) {
+            return item && String(item.id || '').trim() === targetId;
+          });
+          if (found) {
+            targetDoc = Object.assign({}, found);
+            break;
+          }
+        }
+      }
+    }
+
+    if (!targetDoc) {
+      targetDoc = { id: targetId };
+    }
+
+    // Sama persis seperti openPengantarFromHub(): panggil langsung atau dispatch dengan { doc, skId }
+    if (typeof window.openPengantarModal === 'function') {
+      window.openPengantarModal(targetDoc);
+    } else {
+      window.dispatchEvent(new CustomEvent('digarsari:open-pengantar-from-sk', {
+        detail: { doc: targetDoc, skId: targetDoc.id }
+      }));
+    }
+  };
+
+  window.DIGARSARI_UTILS = {
+    generateRequestId: generateRequestId,
+    escapeHtml: escapeHtml,
+    formatDateIndoLong: formatDateIndoLong,
+    formatDateFull: formatDateFull,
+    formatDateShort: formatDateShort,
+    formatDateISO: formatDateISO,
+    formatDateShortMonth: formatDateShortMonth,
+    formatDateTimeID: formatDateTimeID,
+    parseDate: parseDate,
+    parseMetadata: parseMetadata,
+    extractDocField: extractDocField,
+    compressImageFile: compressImageFile
+  };
+
+  window.DIGARSARI_PROD = {
+    DEFAULT_LOGO: DEFAULT_LOGO,
+    getStore: getStore,
+    getConfig: getConfig,
+    getActiveYear: getActiveYear,
+    parseMetadata: parseMetadata,
+    extractDocField: extractDocField,
+    getBuktiStatusState: getBuktiStatusState,
+    extractActivityDetails: extractActivityDetails,
+    mergeActivityMetadata: mergeActivityMetadata,
+    getMetadataDisplay: getMetadataDisplay,
+    splitRecipientLines: splitRecipientLines,
+    parseMultiRecipient: parseMultiRecipient,
+    formatMultiRecipient: formatMultiRecipient,
+    buildDasarSuratText: buildDasarSuratText,
+    buildKopSuratHtml: buildKopSuratHtml,
+    renderAllKopSurat: renderAllKopSurat,
+    syncYearLabels: syncYearLabels,
+    autoFitTextarea: autoFitTextarea,
+    fitAllPrintTextareas: fitAllPrintTextareas,
+    executeSafePrint: executeSafePrint,
+    syncPrintModules: syncPrintModules
+  };
+
+  window.DIGARSARI_COMPAT = {
+    parseMetadata: parseMetadata,
+    getBuktiStatusState: getBuktiStatusState,
+    extractActivityDetails: extractActivityDetails,
+    mergeActivityMetadata: mergeActivityMetadata,
+    getMetadataDisplay: getMetadataDisplay,
+    splitRecipientLines: splitRecipientLines,
+    parseMultiRecipient: parseMultiRecipient,
+    formatMultiRecipient: formatMultiRecipient,
+    formatDateLong: formatDateIndoLong,
+    formatDateFull: formatDateFull,
+    formatDateNumeric: formatDateShort,
+    formatDateISO: formatDateISO,
+    getItemMonthString: getItemMonthString,
+    getItemYearString: getItemYearString,
+    getMonthLabelIndonesian: getMonthLabelIndonesian,
+    buildDasarSuratText: buildDasarSuratText,
+    buildKopSuratHtmlFromConfig: buildKopSuratHtml,
+    renderAllKopSurat: renderAllKopSurat,
+    autoFitTextarea: autoFitTextarea,
+    fitAllPrintTextareas: fitAllPrintTextareas,
+    executeSafePrint: executeSafePrint,
+    print: executeSafePrint,
+    syncPrintModulesFromAlpine: syncPrintModules
+  };
+
+  /* ========================================================================= */
+  /* 7. UI & PRINT EVENT LISTENERS                                             */
+  /* ========================================================================= */
+  document.addEventListener('DOMContentLoaded', function () {
+    syncPrintModules();
+  });
+
+  window.addEventListener('digarsari:config-updated', function (e) {
+    renderAllKopSurat((e && e.detail) || getConfig());
+  });
+
+  window.addEventListener('digarsari:data-updated', function () {
+    syncPrintModules();
+  });
+
+  window.addEventListener('digarsari:year-changed', function (e) {
+    syncYearLabels(e && e.detail ? e.detail : getActiveYear());
+    syncPrintModules();
+  });
+})();
+</script>

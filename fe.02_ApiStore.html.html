@@ -1,0 +1,353 @@
+<script>
+/**
+ * ============================================================================
+ * DIGARSARI — fe.02_ApiStore.html (Layer 1: Core API Client & Global Store)
+ * Tanggung Jawab:
+ * - Single Backend Runner (window.callApi) dengan auto-token, auto-request_id,
+ *   timeout protection, dan interceptor sesi (AUTH_UNAUTHORIZED).
+ * - Global Reactive State (Alpine.store('app')) & background revision sync.
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  var MUTATION_ACTION_REGEX = /:(save|delete|terbitkan|batalkan|status|verify|upload|importBatch|updateProfile|updateStatus|cleanupOrphans)$/i;
+
+  function buildAutoRequestId(action) {
+    var prefix = String(action || 'REQ').split(':')[0].toUpperCase().replace(/[^A-Z0-9]/g, '') || 'REQ';
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return prefix + '_' + window.crypto.randomUUID();
+    }
+    return prefix + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+  }
+
+  function getAppStore() {
+    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
+  }
+
+  /* ========================================================================= */
+  /* 1. BACKEND API CLIENT (GOOGLE APPS SCRIPT RUNNER)                         */
+  /* ========================================================================= */
+  window.callApi = function (action, payload, options) {
+    options = options || {};
+    var timeoutMs = options.timeout || 45000;
+    var silent = Boolean(options.silent);
+
+    var enrichedPayload = (payload && typeof payload === 'object' && !Array.isArray(payload))
+      ? Object.assign({}, payload)
+      : {};
+
+    if (MUTATION_ACTION_REGEX.test(String(action || '').trim()) && !enrichedPayload.request_id) {
+      enrichedPayload.request_id = buildAutoRequestId(action);
+    }
+
+    return new Promise(function (resolve, reject) {
+      var store = getAppStore();
+      if (!silent && store) store.setLoading(true, options.loadingText || 'Memproses data...');
+
+      var isSettled = false;
+      var timer = setTimeout(function () {
+        if (isSettled) return;
+        isSettled = true;
+        if (!silent && store) store.setLoading(false);
+        var timeoutErr = new Error('Koneksi ke server melebihi batas waktu (' + (timeoutMs / 1000) + ' detik). Silakan coba lagi.');
+        if (!silent && store) store.notify(timeoutErr.message, 'error');
+        reject(timeoutErr);
+      }, timeoutMs);
+
+      var token = (store && store.sessionToken) || localStorage.getItem('digarsari_session_token') || '';
+
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (isSettled) return;
+          isSettled = true;
+          clearTimeout(timer);
+          if (!silent && store) store.setLoading(false);
+
+          if (!res || typeof res !== 'object') {
+            reject(new Error('Respons server tidak valid.'));
+            return;
+          }
+          if (!res.success && res.code === 'AUTH_UNAUTHORIZED') {
+            if (store) store.handleSessionExpired(res.message);
+            reject(new Error(res.message || 'Sesi berakhir.'));
+            return;
+          }
+          if (res.sessionToken && store) store.setSessionToken(res.sessionToken);
+          if (res.revision && store) store.dbRevision = res.revision;
+          resolve(res);
+        })
+        .withFailureHandler(function (err) {
+          if (isSettled) return;
+          isSettled = true;
+          clearTimeout(timer);
+          if (!silent && store) store.setLoading(false);
+          var errMsg = (err && err.message) ? err.message : 'Terjadi kesalahan komunikasi dengan server.';
+          if (!silent && store) store.notify(errMsg, 'error');
+          reject(new Error(errMsg));
+        })
+        .apiDispatch(action, enrichedPayload, token);
+    });
+  };
+
+  /* ========================================================================= */
+  /* 2. ALPINE GLOBAL STORE DEFINITION                                         */
+  /* ========================================================================= */
+  window.DIGARSARI_APP_STORE_DEF = {
+    user: null,
+    sessionToken: localStorage.getItem('digarsari_session_token') || '',
+    isAuthenticated: false,
+    activeView: 'dashboard',
+    selectedYear: String(new Date().getFullYear()),
+    isSidebarCollapsed: localStorage.getItem('digarsari_sidebar_collapsed') === 'true',
+    isMobileSidebarOpen: false,
+    isDarkMode: false,
+    isLoading: false,
+    loadingMessage: 'Memuat...',
+    toasts: [],
+    confirmModal: { open: false, title: 'Konfirmasi', message: '', confirmText: 'Ya, Lanjutkan', danger: false, onConfirm: null },
+    dbRevision: '',
+    config: {},
+    klasifikasiCatalog: [],
+    stats: { masukYear: 0, masukMonth: 0, keluarYear: 0, keluarMonth: 0, baYear: 0, baMonth: 0, totalDocs: 0, recentLogs: [], monthlyAnalytics: [] },
+    agendaList: [],
+    tugasList: [],
+    pegawaiList: [],
+    dokumentasiList: [],
+    usersList: [],
+    logsList: [],
+    recentLogs: [],
+    docHub: { open: false, loading: false, bundle: null },
+
+    get canMutate() {
+      if (!this.user || !this.user.role) return false;
+      var role = String(this.user.role).toUpperCase();
+      return role !== 'SEKDES' && role !== 'KADES';
+    },
+    get isAdmin() {
+      return Boolean(this.user && String(this.user.role).toUpperCase() === 'ADMIN');
+    },
+    get canVerifyBukti() {
+      if (!this.user || !this.user.role) return false;
+      var role = String(this.user.role).toUpperCase();
+      return ['ADMIN', 'KADES', 'SEKDES'].indexOf(role) !== -1;
+    },
+    isOwnerOrPrivileged: function (ownerStr, allowLeadership) {
+      if (!this.user || !this.user.role) return false;
+      var role = String(this.user.role).toUpperCase();
+      if (role === 'ADMIN') return true;
+      if (allowLeadership && (role === 'KADES' || role === 'SEKDES')) return true;
+      if (!this.canMutate && !allowLeadership) return false;
+
+      var uName = String(this.user.username || '').trim().toLowerCase();
+      var fName = String(this.user.name || '').trim().toLowerCase();
+      var owner = String(ownerStr || '').trim().toLowerCase();
+      if (!owner) return this.canMutate;
+      return (owner === uName || owner === fName);
+    },
+    get suratMasukList() { return this.agendaList.filter(function (d) { return d.type === 'MASUK'; }); },
+    get suratKeluarList() { return this.agendaList.filter(function (d) { return d.type === 'KELUAR'; }); },
+    get beritaAcaraList() { return this.agendaList.filter(function (d) { return d.type === 'BERITA_ACARA'; }); },
+
+    init: function () {
+      if (this._initialized) return;
+      this._initialized = true;
+      this.initTheme();
+      if (this.sessionToken) this.restoreSession();
+      this.startBackgroundSync();
+      if (typeof window.syncPrintModules === 'function') window.syncPrintModules();
+    },
+    initTheme: function () {
+      var savedTheme = localStorage.getItem('digarsari_theme');
+      if (savedTheme === 'dark') this.isDarkMode = true;
+      else if (savedTheme === 'light') this.isDarkMode = false;
+      else { var hr = new Date().getHours(); this.isDarkMode = (hr >= 18 || hr < 6); }
+      document.documentElement.classList.toggle('dark', this.isDarkMode);
+    },
+    toggleTheme: function () {
+      this.isDarkMode = !this.isDarkMode;
+      localStorage.setItem('digarsari_theme', this.isDarkMode ? 'dark' : 'light');
+      document.documentElement.classList.toggle('dark', this.isDarkMode);
+    },
+    toggleSidebar: function () {
+      this.isSidebarCollapsed = !this.isSidebarCollapsed;
+      localStorage.setItem('digarsari_sidebar_collapsed', String(this.isSidebarCollapsed));
+    },
+    setSessionToken: function (token) {
+      this.sessionToken = token || '';
+      if (token) localStorage.setItem('digarsari_session_token', token);
+      else localStorage.removeItem('digarsari_session_token');
+    },
+    loginSuccess: function (res) {
+      if (res.sessionToken) this.setSessionToken(res.sessionToken);
+      this.user = res.user;
+      this.isAuthenticated = true;
+      this.notify(res.message || 'Selamat datang kembali!', 'success');
+      this.refreshAllData();
+    },
+    setLoading: function (state, text) {
+      this.isLoading = Boolean(state);
+      if (text) this.loadingMessage = text;
+    },
+    notify: function (message, type) {
+      var id = Date.now() + Math.random();
+      this.toasts.push({ id: id, message: message, type: type || 'info' });
+      var self = this;
+      setTimeout(function () { self.toasts = self.toasts.filter(function (t) { return t.id !== id; }); }, 4500);
+    },
+    askConfirm: function (options) {
+      this.confirmModal = {
+        open: true,
+        title: options.title || 'Konfirmasi Aksi',
+        message: options.message || 'Apakah Anda yakin ingin melanjutkan?',
+        confirmText: options.confirmText || 'Ya, Lanjutkan',
+        danger: Boolean(options.danger),
+        onConfirm: options.onConfirm || null
+      };
+    },
+    executeConfirm: function () {
+      var cb = this.confirmModal.onConfirm;
+      this.confirmModal.open = false;
+      if (typeof cb === 'function') cb();
+    },
+    confirmAction: function (title, message, danger) {
+      var self = this;
+      return new Promise(function (resolve) {
+        var settled = false;
+        self.confirmModal = {
+          open: true,
+          title: title || 'Konfirmasi Aksi',
+          message: message || 'Apakah Anda yakin ingin melanjutkan?',
+          confirmText: danger ? 'Ya, Hapus' : 'Ya, Lanjutkan',
+          danger: Boolean(danger),
+          onConfirm: function () {
+            settled = true;
+            resolve(true);
+          }
+        };
+        setTimeout(function () {
+          if (!self.confirmModal.open && !settled) {
+            resolve(false);
+          }
+        }, 100);
+      });
+    },
+    restoreSession: function () {
+      var self = this;
+      window.callApi('auth:restore', { token: this.sessionToken }, { silent: true })
+        .then(function (res) {
+          if (res.success && res.user) { self.user = res.user; self.isAuthenticated = true; self.refreshAllData(); }
+          else self.handleSessionExpired();
+        })
+        .catch(function () { self.handleSessionExpired(); });
+    },
+    handleSessionExpired: function (msg) {
+      this.user = null;
+      this.isAuthenticated = false;
+      this.setSessionToken('');
+      if (msg) this.notify(msg, 'warning');
+    },
+    logout: function () {
+      var self = this;
+      window.callApi('auth:logout', { token: this.sessionToken }, { silent: true }).finally(function () {
+        self.handleSessionExpired('Anda telah keluar dari sistem.');
+      });
+    },
+    navTo: function (viewName) {
+      this.activeView = viewName;
+      this.isMobileSidebarOpen = false;
+      if (viewName === 'pengantar' && typeof window.renderAllKopSurat === 'function') {
+        window.renderAllKopSurat(this.config);
+      }
+    },
+    changeYear: function (newYear) {
+      this.selectedYear = String(newYear);
+      window.dispatchEvent(new CustomEvent('digarsari:year-changed', { detail: this.selectedYear }));
+      this.refreshAllData();
+    },
+    loadKlasifikasiCatalog: function () {
+      var self = this;
+      return window.callApi('klasifikasi:list', { includeInactive: false }, { silent: true })
+        .then(function (res) {
+          if (res && res.success) {
+            self.klasifikasiCatalog = Array.isArray(res.items) ? res.items : (Array.isArray(res.rows) ? res.rows : []);
+            window.dispatchEvent(new CustomEvent('digarsari:klasifikasi-updated', { detail: self.klasifikasiCatalog }));
+          }
+          return self.klasifikasiCatalog;
+        })
+        .catch(function () { return self.klasifikasiCatalog; });
+    },
+    refreshAllData: function (silent) {
+      var self = this;
+      if (!this.isAuthenticated) return Promise.resolve();
+      var yr = this.selectedYear;
+      return Promise.all([
+        window.callApi('dashboard:stats', { year: yr }, { silent: silent, loadingText: 'Menyegarkan data arsip...' }),
+        window.callApi('tugas:listAll', { year: yr }, { silent: true }),
+        window.callApi('dokumentasi:list', { year: yr }, { silent: true })
+      ]).then(function (results) {
+        var dashRes = results[0], tugasRes = results[1], dokRes = results[2];
+        if (dashRes && dashRes.success) {
+          self.config = dashRes.config || {};
+          self.usersList = dashRes.users || [];
+          self.logsList = (dashRes.stats && dashRes.stats.recentLogs) ? dashRes.stats.recentLogs : [];
+          self.recentLogs = self.logsList.slice();
+          window.appConfigGlobal = self.config;
+          window.dispatchEvent(new CustomEvent('digarsari:config-updated', { detail: self.config }));
+          self.stats = dashRes.stats || self.stats;
+          self.agendaList = (dashRes.stats && dashRes.stats.recentAgenda) ? dashRes.stats.recentAgenda : [];
+          window.allAgendaRecords = self.agendaList;
+        }
+        if (tugasRes && tugasRes.success) {
+          self.tugasList = tugasRes.tugas || [];
+          self.pegawaiList = tugasRes.pegawai || [];
+        }
+        if (dokRes && dokRes.success) {
+          self.dokumentasiList = dokRes.list || [];
+        }
+        if (typeof window.syncPrintModules === 'function') window.syncPrintModules();
+      });
+    },
+    openDocumentHub: function (sourceType, recordId) {
+      var self = this;
+      this.docHub.open = true;
+      this.docHub.loading = true;
+      this.docHub.bundle = null;
+      window.callApi('hub:related', { sourceType: sourceType, recordId: recordId }, { silent: true })
+        .then(function (res) {
+          self.docHub.loading = false;
+          if (res.success) self.docHub.bundle = res;
+          else { self.notify(res.message || 'Gagal memuat relasi dokumen.', 'error'); self.docHub.open = false; }
+        })
+        .catch(function () { self.docHub.loading = false; self.docHub.open = false; });
+    },
+    startBackgroundSync: function () {
+      var self = this;
+      setInterval(function () {
+        if (!self.isAuthenticated || self.isLoading) return;
+        window.callApi('system:revision', {}, { silent: true })
+          .then(function (res) {
+            if (res && res.success && res.revision && self.dbRevision && res.revision !== self.dbRevision) self.refreshAllData(true);
+          })
+          .catch(function () {});
+      }, 45000);
+    }
+  };
+
+  window.registerDigarsariAlpineStore = function () {
+    if (window.Alpine && typeof window.Alpine.store === 'function') {
+      if (!window.Alpine.store('app')) window.Alpine.store('app', window.DIGARSARI_APP_STORE_DEF);
+      var appStore = window.Alpine.store('app');
+      if (appStore && typeof appStore.init === 'function') appStore.init();
+    }
+  };
+
+  document.addEventListener('alpine:init', function () {
+    window.registerDigarsariAlpineStore();
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    window.registerDigarsariAlpineStore();
+  });
+})();
+</script>

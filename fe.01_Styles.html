@@ -1,0 +1,581 @@
+<style>
+  /* ========================================================================= */
+  /* DIGARSARI — fe.01_Styles.html (Layer 1: Design System & Print Rules)      */
+  /* ========================================================================= */
+
+  [x-cloak] {
+    display: none !important;
+  }
+
+  body {
+    font-family: 'Roboto', sans-serif;
+  }
+
+  /* ========================================================================= */
+  /* 1. SIDEBAR COLLAPSED STATE                                                */
+  /* ========================================================================= */
+  aside.sidebar-collapsed {
+    width: 5rem !important;
+  }
+
+  aside.sidebar-collapsed .sidebar-text,
+  aside.sidebar-collapsed .sidebar-subtext {
+    display: none !important;
+  }
+
+  aside.sidebar-collapsed .sidebar-center-content {
+    justify-content: center !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  aside.sidebar-collapsed #sidebar-header-box {
+    flex-direction: column !important;
+    gap: 0.625rem !important;
+    padding-top: 0.875rem !important;
+    padding-bottom: 0.875rem !important;
+  }
+
+  aside.sidebar-collapsed #sidebar-collapse-btn {
+    width: 2.5rem !important;
+    height: 2.25rem !important;
+    justify-content: center !important;
+  }
+
+  aside.sidebar-collapsed #sidebar-profile-card {
+    padding: 8px !important;
+    justify-content: center !important;
+  }
+
+  aside.sidebar-collapsed #sidebar-profile-avatar {
+    width: 32px !important;
+    height: 32px !important;
+    margin: 0 auto !important;
+  }
+
+  aside.sidebar-collapsed .nav-btn {
+    justify-content: center !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  /* ========================================================================= */
+  /* 2. INTEGRATED DOCUMENT VIEWER & PREVIEW CONTAINER                         */
+  /* ========================================================================= */
+  .viewer-frame-wrapper {
+    position: relative;
+    width: 100%;
+    height: calc(100vh - 56px);
+    background-color: #0f172a;
+    overflow: hidden;
+  }
+
+  .drive-popout-mask {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 70px;
+    height: 56px;
+    background-color: #0f172a;
+    z-index: 25;
+    pointer-events: auto;
+  }
+
+  .preview-scroll-container {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Sembunyikan tombol cetak floating bawaan yang menempel di area kertas F4 */
+  .print-f4-page>button[onclick*="print"],
+  .print-f4-page .floating-print-btn {
+    display: none !important;
+  }
+
+  /* ========================================================================= */
+  /* 3. DARK MODE OVERRIDES (AUTO SUNRISE/SUNSET & MANUAL TOGGLE)              */
+  /* ========================================================================= */
+  html.dark body,
+  html.dark main {
+    background-color: #020617 !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark header {
+    background-color: #0f172a !important;
+    border-color: #1e293b !important;
+  }
+
+  html.dark .bg-white:not(.print-f4-page):not(.print-f4-page *):not(#modal-doc-viewer *) {
+    background-color: #0f172a !important;
+    border-color: #1e293b !important;
+  }
+
+  html.dark .bg-white\/95:not(.print-f4-page):not(.print-f4-page *) {
+    background-color: rgba(15, 23, 42, 0.92) !important;
+    border-color: #334155 !important;
+    box-shadow: 0 10px 25px -5px rgba(2, 6, 23, 0.7) !important;
+  }
+
+  html.dark .bg-slate-50:not(.print-f4-page):not(.print-f4-page *),
+  html.dark .bg-slate-100:not(.print-f4-page):not(.print-f4-page *),
+  html.dark .bg-slate-100\/95:not(.print-f4-page):not(.print-f4-page *) {
+    background-color: #1e293b !important;
+    color: #f1f5f9 !important;
+    border-color: #334155 !important;
+  }
+
+  html.dark .hover\:bg-slate-100:hover:not(.print-f4-page *),
+  html.dark .hover\:bg-slate-200:hover:not(.print-f4-page *),
+  html.dark .hover\:bg-slate-50:hover:not(.print-f4-page *) {
+    background-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+
+  html.dark .bg-indigo-50\/50 {
+    background-color: rgba(30, 27, 75, 0.4) !important;
+    border-color: #312e81 !important;
+  }
+
+  html.dark .text-slate-900:not(.print-f4-page *),
+  html.dark .text-slate-800:not(.print-f4-page *) {
+    color: #f8fafc !important;
+  }
+
+  html.dark .text-slate-700:not(.print-f4-page *),
+  html.dark .text-slate-600:not(.print-f4-page *) {
+    color: #cbd5e1 !important;
+  }
+
+  html.dark .text-slate-500:not(.print-f4-page *) {
+    color: #94a3b8 !important;
+  }
+
+  html.dark .border-slate-100:not(.print-f4-page *),
+  html.dark .border-slate-200:not(.print-f4-page *),
+  html.dark .border-slate-200\/80:not(.print-f4-page *),
+  html.dark .border-slate-300:not(.print-f4-page *),
+  html.dark .divide-slate-100> :not([hidden])~ :not([hidden]),
+  html.dark .divide-slate-50> :not([hidden])~ :not([hidden]) {
+    border-color: #1e293b !important;
+  }
+
+  html.dark input:not(.print-f4-page *),
+  html.dark select:not(.print-f4-page *),
+  html.dark textarea:not(.print-f4-page *) {
+    background-color: #1e293b !important;
+    color: #f8fafc !important;
+    border-color: #334155 !important;
+  }
+
+  html.dark tr.hover\:bg-slate-50:hover {
+    background-color: #1e293b !important;
+  }
+
+  /* DARK MODE: RENCANA KEGIATAN / UNDANGAN */
+  html.dark #dashboard-undangan-tbody>* {
+    background-color: #0f172a !important;
+    border-color: #1e293b !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark #dashboard-undangan-tbody [class*="bg-emerald-"] {
+    background-color: rgba(6, 78, 59, 0.45) !important;
+    border-color: #065f46 !important;
+  }
+
+  html.dark #dashboard-undangan-tbody [class*="bg-blue-"],
+  html.dark #dashboard-undangan-tbody [class*="bg-sky-"],
+  html.dark #dashboard-undangan-tbody [class*="bg-indigo-"] {
+    background-color: rgba(30, 58, 138, 0.45) !important;
+    border-color: #1d4ed8 !important;
+  }
+
+  html.dark #dashboard-undangan-tbody [class*="bg-amber-"],
+  html.dark #dashboard-undangan-tbody [class*="bg-yellow-"] {
+    background-color: rgba(120, 53, 15, 0.45) !important;
+    border-color: #92400e !important;
+  }
+
+  html.dark #dashboard-undangan-tbody [class*="bg-slate-"],
+  html.dark #dashboard-undangan-tbody [class*="bg-gray-"] {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    opacity: 0.92 !important;
+  }
+
+  html.dark #dashboard-undangan-tbody .text-slate-900,
+  html.dark #dashboard-undangan-tbody .text-slate-800 {
+    color: #ffffff !important;
+  }
+
+  html.dark #dashboard-undangan-tbody .text-slate-700,
+  html.dark #dashboard-undangan-tbody .text-slate-600,
+  html.dark #dashboard-undangan-tbody .text-slate-500 {
+    color: #cbd5e1 !important;
+  }
+
+  /* KERTAS PRATINJAU F4 SELALU TERANG */
+  html.dark .print-f4-page {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    border-color: #475569 !important;
+  }
+
+  html.dark .print-f4-page input,
+  html.dark .print-f4-page textarea {
+    background-color: transparent !important;
+    color: #000000 !important;
+  }
+
+  /* ========================================================================= */
+  /* 4. ATURAN CETAK STANDAR KERTAS F4 (215.9mm x 330.2mm)                     */
+  /* ========================================================================= */
+  @media print {
+    @page {
+      size: 215.9mm 330.2mm;
+      margin: 8mm 10mm 10mm 12mm;
+    }
+
+    @page landscape_f4 {
+      size: 330.2mm 215.9mm;
+      margin: 7mm 8mm 12mm 14mm;
+    }
+
+    @page portrait_f4 {
+      size: 215.9mm 330.2mm;
+      margin: 8mm 10mm 10mm 12mm;
+    }
+
+    html,
+    body {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+      font-family: Arial, sans-serif !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    /* Reset seluruh wrapper layout layar (flex, sticky, overflow, padding) */
+    #app-wrapper,
+    #app-wrapper>div,
+    main,
+    main>div,
+    .preview-scroll-container {
+      display: block !important;
+      position: static !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      border: none !important;
+      box-shadow: none !important;
+      overflow: visible !important;
+    }
+
+    /* Hapus jarak vertikal Tailwind (space-y-*) pada wrapper cetak agar tidak memicu halaman kosong */
+    .preview-scroll-container>*+* {
+      margin-top: 0 !important;
+    }
+
+    /* Sembunyikan seluruh elemen UI non-cetak */
+    #login-modal,
+    header,
+    aside,
+    #sidebar-backdrop,
+    .no-print,
+    [x-cloak],
+    [style*="display: none"],
+    #toast-container,
+    #loading-overlay,
+    #modal-doc-viewer,
+    .doc-editor-toolbar {
+      display: none !important;
+    }
+
+    .view-panel {
+      display: none !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      overflow: visible !important;
+      height: auto !important;
+    }
+
+    /* ORIENTASI HALAMAN BERDASARKAN MODE CETAK AKTIF */
+    body.print-mode-agenda,
+    body.print-mode-buku-ekspedisi {
+      page: landscape_f4;
+    }
+
+    body.print-mode-berita-acara,
+    body.print-mode-pengantar,
+    body.print-mode-ekspedisi,
+    body.print-mode-tugas,
+    body.print-mode-tugas-doc,
+    body.print-mode-rekap-tugas,
+    body.print-mode-spd-rekap-tugas,
+    body.print-mode-buku-rekap-tugas,
+    body.print-mode-disposisi {
+      page: portrait_f4;
+    }
+
+    /* TARGET KONTAINER PER MODE CETAK */
+    body.print-mode-agenda #view-buku-administrasi,
+    body.print-mode-agenda #subview-buku-agenda,
+    body.print-mode-berita-acara #view-buku-administrasi,
+    body.print-mode-berita-acara #subview-buku-berita-acara,
+    body.print-mode-buku-ekspedisi #view-buku-administrasi,
+    body.print-mode-buku-ekspedisi #subview-buku-ekspedisi,
+    body.print-mode-rekap-tugas #view-buku-administrasi,
+    body.print-mode-rekap-tugas #subview-buku-rekap-tugas,
+    body.print-mode-buku-rekap-tugas #view-buku-administrasi,
+    body.print-mode-buku-rekap-tugas #subview-buku-rekap-tugas,
+    body.print-mode-tugas #view-tugas,
+    body.print-mode-tugas #tugas-subpanel-dokumen,
+    body.print-mode-tugas-doc #view-tugas,
+    body.print-mode-tugas-doc #tugas-subpanel-dokumen,
+    body.print-mode-spd-rekap-tugas #view-tugas,
+    body.print-mode-spd-rekap-tugas #tugas-subpanel-rekap {
+      display: block !important;
+      background: #ffffff !important;
+      overflow: visible !important;
+      height: auto !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    /* Sembunyikan subpanel lain saat mencetak mode tertentu */
+    body.print-mode-agenda #subview-buku-berita-acara,
+    body.print-mode-agenda #subview-buku-ekspedisi,
+    body.print-mode-agenda #subview-buku-rekap-tugas,
+    body.print-mode-berita-acara #subview-buku-agenda,
+    body.print-mode-berita-acara #subview-buku-ekspedisi,
+    body.print-mode-berita-acara #subview-buku-rekap-tugas,
+    body.print-mode-buku-ekspedisi #subview-buku-agenda,
+    body.print-mode-buku-ekspedisi #subview-buku-berita-acara,
+    body.print-mode-buku-ekspedisi #subview-buku-rekap-tugas,
+    body.print-mode-rekap-tugas #subview-buku-agenda,
+    body.print-mode-rekap-tugas #subview-buku-berita-acara,
+    body.print-mode-rekap-tugas #subview-buku-ekspedisi,
+    body.print-mode-buku-rekap-tugas #subview-buku-agenda,
+    body.print-mode-buku-rekap-tugas #subview-buku-berita-acara,
+    body.print-mode-buku-rekap-tugas #subview-buku-ekspedisi,
+    body.print-mode-tugas #tugas-subpanel-rekap,
+    body.print-mode-tugas #tugas-subpanel-form,
+    body.print-mode-tugas #tugas-subpanel-pelaksana,
+    body.print-mode-tugas-doc #tugas-subpanel-rekap,
+    body.print-mode-tugas-doc #tugas-subpanel-form,
+    body.print-mode-tugas-doc #tugas-subpanel-pelaksana,
+    body.print-mode-spd-rekap-tugas #tugas-subpanel-dokumen,
+    body.print-mode-spd-rekap-tugas #tugas-subpanel-form,
+    body.print-mode-spd-rekap-tugas #tugas-subpanel-pelaksana {
+      display: none !important;
+    }
+
+    /* MODE CETAK SURAT PENGANTAR & EKSPEDISI (POPUP MODAL F4 2 LEMBAR) */
+    body.print-mode-pengantar #app-wrapper,
+    body.print-mode-ekspedisi #app-wrapper {
+      display: none !important;
+    }
+
+    body.print-mode-pengantar #modal-pengantar-ekspedisi,
+    body.print-mode-ekspedisi #modal-pengantar-ekspedisi,
+    body.print-mode-pengantar #modal-pengantar-ekspedisi>div,
+    body.print-mode-ekspedisi #modal-pengantar-ekspedisi>div,
+    body.print-mode-pengantar .pengantar-modal-dialog,
+    body.print-mode-ekspedisi .pengantar-modal-dialog,
+    body.print-mode-pengantar .pengantar-modal-body,
+    body.print-mode-ekspedisi .pengantar-modal-body {
+      display: block !important;
+      position: static !important;
+      inset: auto !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
+
+    /* MODE CETAK LEMBAR DISPOSISI (POPUP MODAL) */
+    body.print-mode-disposisi #app-wrapper {
+      display: none !important;
+    }
+
+    body.print-mode-disposisi #modal-lembar-disposisi {
+      display: block !important;
+      position: static !important;
+      inset: auto !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
+
+    body.print-mode-disposisi #modal-lembar-disposisi>div {
+      max-width: 100% !important;
+      max-height: none !important;
+      border: none !important;
+      box-shadow: none !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
+
+    /* LEMBAR DOKUMEN SATUAN HALAMAN PENUH F4 PORTRAIT (SPT/SPD, PENGANTAR, DISPOSISI) */
+    body.print-mode-pengantar .pengantar-sheet-page:not([style*="display: none"]),
+    body.print-mode-ekspedisi .pengantar-sheet-page:not([style*="display: none"]),
+    body.print-mode-tugas .spd-sheet-page:not([style*="display: none"]),
+    body.print-mode-tugas-doc .spd-sheet-page:not([style*="display: none"]),
+    body.print-mode-disposisi .disposisi-sheet-page:not([style*="display: none"]) {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      min-height: 308mm !important;
+      height: auto !important;
+      max-height: none !important;
+      padding: 2mm 4mm !important;
+      margin: 0 !important;
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      box-sizing: border-box !important;
+      position: relative !important;
+      overflow: visible !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+
+    /* Pemisah halaman antar lembar yang tampil (aman untuk cetak semua maupun satuan) */
+    body.print-mode-pengantar .pengantar-sheet-page:not([style*="display: none"])~.pengantar-sheet-page:not([style*="display: none"]),
+    body.print-mode-ekspedisi .pengantar-sheet-page:not([style*="display: none"])~.pengantar-sheet-page:not([style*="display: none"]),
+    body.print-mode-tugas .spd-sheet-page:not([style*="display: none"])~.spd-sheet-page:not([style*="display: none"]),
+    body.print-mode-tugas-doc .spd-sheet-page:not([style*="display: none"])~.spd-sheet-page:not([style*="display: none"]) {
+      page-break-before: always !important;
+      break-before: page !important;
+    }
+
+    /* LEMBAR TABEL MULTI-HALAMAN (BUKU AGENDA, EKSPEDISI, BA, REKAP TUGAS) */
+    .print-f4-page:not(.spd-sheet-page):not(.pengantar-sheet-page):not(.disposisi-sheet-page) {
+      display: block !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      min-height: 0 !important;
+      height: auto !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      background: #ffffff !important;
+      box-shadow: none !important;
+      border: none !important;
+      border-radius: 0 !important;
+      overflow: visible !important;
+    }
+
+    /* FOOTER CETAK */
+    .print-footer-bottom {
+      position: fixed !important;
+      bottom: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      width: 100% !important;
+      padding: 3px 0 1px 0 !important;
+      background-color: #ffffff !important;
+      border-top: 1px solid #cbd5e1 !important;
+      z-index: 9999 !important;
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      font-size: 7.5pt !important;
+      color: #64748b !important;
+    }
+
+    .doc-sheet-footer {
+      position: static !important;
+      width: 100% !important;
+      margin-top: auto !important;
+      padding-top: 4px !important;
+      border-top: 1px solid #cbd5e1 !important;
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      font-size: 7.5pt !important;
+      color: #64748b !important;
+    }
+
+    .agenda-signatures {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+      margin-top: 18px !important;
+      margin-bottom: 18px !important;
+    }
+
+    /* Input & Textarea transparan saat dicetak */
+    textarea,
+    input,
+    select {
+      overflow: visible !important;
+      resize: none !important;
+      -webkit-appearance: none !important;
+      appearance: none !important;
+      background: transparent !important;
+      color: #000000 !important;
+      outline: none !important;
+      border: none !important;
+      box-shadow: none !important;
+      max-width: 100% !important;
+    }
+
+    /* Pastikan checkbox tercetak jelas pada Lembar Disposisi */
+    input[type="checkbox"] {
+      -webkit-appearance: checkbox !important;
+      appearance: checkbox !important;
+      border: 1px solid #000000 !important;
+      width: 11px !important;
+      height: 11px !important;
+    }
+
+    table {
+      page-break-inside: auto !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      border-collapse: collapse !important;
+    }
+
+    tr {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+
+    thead {
+      display: table-header-group !important;
+    }
+
+    ::-webkit-scrollbar {
+      display: none !important;
+    }
+  }
+</style>
