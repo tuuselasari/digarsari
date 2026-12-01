@@ -1,6 +1,7 @@
 <!-- ========================================================================= -->
 <!-- DIGARSARI — fe.08_Dokumentasi.html (Layer 3: Modul Dokumentasi ↔ 06D_)   -->
-<!-- Cakupan: Galeri Album Foto Kegiatan, Kompresi Canvas, Orphan Cleanup      -->
+<!-- Cakupan: Galeri Album Foto Kegiatan Lintas Arsip & Tugas, Pemilih         -->
+<!--          Referensi Otomatis, Document Hub, Kompresi Canvas, Orphan Cleanup-->
 <!-- ========================================================================= -->
 
 <section id="view-dokumentasi"
@@ -11,35 +12,88 @@
          @keydown.right.window="if (lightboxOpen) nextLightboxPhoto()"
          class="view-panel space-y-5">
 
-  <!-- Toolbar Galeri Dokumentasi -->
-  <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
-    <div class="relative w-full sm:w-80">
-      <span class="material-symbols-outlined text-slate-400 text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
-      <input type="text"
-             x-model="searchDok"
-             placeholder="Cari judul kegiatan, lokasi, atau nomor surat..."
-             class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs">
+  <!-- ======================================================================= -->
+  <!-- HEADER & TOOLBAR GALERI DOKUMENTASI                                     -->
+  <!-- ======================================================================= -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 mb-1">
+          <span class="material-symbols-outlined text-[14px]">photo_library</span>
+          <span>Dokumentasi Kegiatan &amp; Relasi Lintas Arsip</span>
+        </div>
+        <h2 class="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+          Album Dokumentasi Kegiatan (<span x-text="$store.app.selectedYear"></span>)
+        </h2>
+        <p class="text-xs text-slate-500">
+          Terhubung dengan Surat Masuk, Surat Keluar, Berita Acara, Surat Tugas/SPD, Surat Keterangan, dan SK/Regulasi.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button"
+                x-show="$store.app.canMutate"
+                @click="openNewAlbumModal()"
+                class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">add_a_photo</span>
+          <span>Buat Album Kegiatan</span>
+        </button>
+      </div>
     </div>
 
-    <button type="button"
-            x-show="$store.app.canMutate"
-            @click="openNewAlbumModal()"
-            class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer">
-      <span class="material-symbols-outlined text-[18px]">add_a_photo</span>
-      <span>Buat Album Kegiatan</span>
-    </button>
+    <!-- Filter Sumber Arsip & Pencarian Cepat -->
+    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <template x-for="tab in sourceFilterTabs" :key="tab.key">
+          <button type="button"
+                  @click="filterSourceType = tab.key"
+                  :class="filterSourceType === tab.key
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
+                  class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5">
+            <span x-text="tab.label"></span>
+            <span class="px-1.5 py-0.2 rounded-md text-[10px]"
+                  :class="filterSourceType === tab.key ? 'bg-white/20 text-white' : 'bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
+                  x-text="countAlbumsBySource(tab.key)"></span>
+          </button>
+        </template>
+      </div>
+
+      <div class="relative w-full lg:w-80">
+        <span class="material-symbols-outlined text-slate-400 text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+        <input type="text"
+               x-model="searchDok"
+               placeholder="Cari judul kegiatan, lokasi, atau nomor surat..."
+               class="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs">
+        <button type="button"
+                x-show="searchDok"
+                @click="searchDok = ''"
+                title="Bersihkan pencarian"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <span class="material-symbols-outlined text-[16px]">close</span>
+        </button>
+      </div>
+    </div>
   </div>
 
-  <!-- Grid Kartu Album Kegiatan -->
+  <!-- ======================================================================= -->
+  <!-- STATE KOSONG                                                            -->
+  <!-- ======================================================================= -->
   <template x-if="filteredAlbums.length === 0">
     <div class="bg-white dark:bg-slate-900 rounded-3xl p-12 text-center border border-slate-200 dark:border-slate-800">
       <span class="material-symbols-outlined text-5xl text-slate-300">photo_library</span>
       <p class="text-sm font-bold text-slate-600 dark:text-slate-300 mt-2">
-        Belum ada album dokumentasi kegiatan pada tahun ini.
+        Belum ada album dokumentasi kegiatan yang sesuai dengan filter saat ini.
+      </p>
+      <p class="text-xs text-slate-400 mt-1">
+        Klik <strong>Buat Album Kegiatan</strong> untuk mengunggah foto baru atau menautkannya ke arsip/tugas desa.
       </p>
     </div>
   </template>
 
+  <!-- ======================================================================= -->
+  <!-- GRID KARTU ALBUM KEGIATAN                                               -->
+  <!-- ======================================================================= -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
     <template x-for="alb in filteredAlbums" :key="alb.id">
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col group">
@@ -59,12 +113,22 @@
               <span class="text-[11px] font-semibold mt-1">Tanpa Foto Sampul</span>
             </div>
           </template>
+
+          <!-- Badge Sumber Tipe -->
+          <div class="absolute top-3 left-3 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wide shadow-xs"
+               :class="getSourceBadgeClass(alb.sumber_tipe)">
+            <span x-text="getSourceLabel(alb.sumber_tipe)"></span>
+          </div>
+
+          <!-- Badge Jumlah Foto -->
           <div class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-slate-900/75 text-white text-[11px] font-bold flex items-center gap-1">
             <span class="material-symbols-outlined text-[15px]">photo_camera</span>
             <span x-text="((alb.photos && alb.photos.length) || alb.jumlah_foto || 0) + ' Foto'"></span>
           </div>
+
+          <!-- Badge Tanggal Kegiatan -->
           <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-indigo-600/90 text-white text-[10px] font-bold">
-            <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(alb.tgl_kegiatan)"></span>
+            <span x-text="formatDateSafe(alb.tgl_kegiatan)"></span>
           </div>
         </div>
 
@@ -74,13 +138,20 @@
             <h3 class="text-sm font-extrabold text-slate-900 dark:text-white line-clamp-2" x-text="alb.judul_kegiatan"></h3>
             <p class="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
               <span class="material-symbols-outlined text-[14px]">location_on</span>
-              <span class="truncate" x-text="alb.lokasi_kegiatan || '-'"></span>
+              <span class="truncate" x-text="alb.lokasi_kegiatan || 'Desa Selasari'"></span>
             </p>
-            <p x-show="alb.nomor_referensi && alb.nomor_referensi !== '-'"
-               class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1 flex items-center gap-1">
-              <span class="material-symbols-outlined text-[14px]">link</span>
-              <span class="truncate" x-text="'Ref: ' + alb.nomor_referensi"></span>
-            </p>
+
+            <!-- Badge Referensi Dokumen Sumber (Klik langsung buka Document Hub sumber) -->
+            <template x-if="hasLinkedReference(alb)">
+              <button type="button"
+                      @click="openSourceDocumentHub(alb)"
+                      title="Buka Document Hub dokumen sumber"
+                      class="mt-2 inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition cursor-pointer text-left">
+                <span class="material-symbols-outlined text-[14px] shrink-0">link</span>
+                <span class="truncate" x-text="getSourceLabel(alb.sumber_tipe) + ': ' + (alb.nomor_referensi || alb.id_referensi)"></span>
+              </button>
+            </template>
+
             <p x-show="alb.deskripsi"
                class="text-xs text-slate-600 dark:text-slate-300 mt-2 line-clamp-2"
                x-text="alb.deskripsi"></p>
@@ -124,14 +195,19 @@
     </template>
   </div>
 
-  <!-- MODAL UPLOAD / EDIT ALBUM DOKUMENTASI -->
+  <!-- ======================================================================= -->
+  <!-- MODAL UPLOAD / EDIT ALBUM + PEMILIH REFERENSI ARSIP & TUGAS             -->
+  <!-- ======================================================================= -->
   <div x-show="uploadModalOpen"
        style="display: none;"
        class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-base font-black text-slate-900 dark:text-white"
-            x-text="albumForm.id ? 'Edit Album Dokumentasi' : 'Unggah Album Dokumentasi Kegiatan'"></h3>
+    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-black text-slate-900 dark:text-white"
+              x-text="albumForm.id ? 'Edit Album Dokumentasi' : 'Unggah Album Dokumentasi Kegiatan'"></h3>
+          <p class="text-[11px] text-slate-500">Pilih referensi dari arsip/tugas desa atau catat sebagai kegiatan umum.</p>
+        </div>
         <button type="button"
                 :disabled="uploading"
                 @click="uploadModalOpen = false"
@@ -140,9 +216,121 @@
         </button>
       </div>
 
+      <!-- PANEL PEMILIH REFERENSI ARSIP & TUGAS LINTAS MODUL -->
+      <div class="p-4 rounded-2xl bg-indigo-50/50 dark:bg-slate-800/80 border border-indigo-200/80 dark:border-slate-700 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-indigo-600 text-[18px]">account_tree</span>
+            <span class="text-xs font-black uppercase tracking-wide text-slate-800 dark:text-white">
+              Sumber Dasar Kegiatan (Arsip / Tugas)
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button type="button"
+                    x-show="albumForm.sumber_tipe !== 'UMUM' || albumForm.id_referensi"
+                    @click="detachReference()"
+                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+              <span class="material-symbols-outlined text-[14px]">link_off</span>
+              <span>Lepas Referensi</span>
+            </button>
+
+            <button type="button"
+                    @click="refPickerOpen = !refPickerOpen"
+                    class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+              <span class="material-symbols-outlined text-[14px]" x-text="refPickerOpen ? 'expand_less' : 'expand_more'"></span>
+              <span x-text="refPickerOpen ? 'Tutup Daftar Arsip' : 'Pilih dari Arsip / Tugas'"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Ringkasan Referensi Terpasang Saat Ini -->
+        <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0"
+                  :class="getSourceBadgeClass(albumForm.sumber_tipe)"
+                  x-text="getSourceLabel(albumForm.sumber_tipe)"></span>
+            <span class="font-bold text-slate-800 dark:text-slate-100 truncate"
+                  x-text="albumForm.sumber_tipe === 'UMUM'
+                    ? 'Kegiatan Umum Desa (Tanpa Nomor Referensi Arsip)'
+                    : ((albumForm.nomor_referensi && albumForm.nomor_referensi !== '-' ? albumForm.nomor_referensi : albumForm.id_referensi) + ' — ' + (selectedRefTitle || albumForm.judul_kegiatan || 'Terhubung'))"></span>
+          </div>
+          <span x-show="albumForm.id_referensi"
+                class="text-[10px] font-mono text-slate-400 shrink-0"
+                x-text="'ID: ' + albumForm.id_referensi"></span>
+        </div>
+
+        <!-- Daftar Pilihan Sumber & Pencarian Arsip/Tugas -->
+        <div x-show="refPickerOpen" class="space-y-2.5 pt-1">
+          <!-- Pill Jenis Sumber -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <template x-for="src in referenceSourceTabs" :key="src.key">
+              <button type="button"
+                      @click="onSelectPickerSource(src.key)"
+                      :class="refPickerSource === src.key
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">
+                <span x-text="src.label"></span>
+              </button>
+            </template>
+          </div>
+
+          <!-- Pencarian Dokumen Referensi (kecuali saat mode UMUM) -->
+          <template x-if="refPickerSource !== 'UMUM'">
+            <div class="space-y-2">
+              <div class="relative">
+                <span class="material-symbols-outlined text-slate-400 text-[16px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+                <input type="text"
+                       x-model="refPickerQuery"
+                       placeholder="Cari nomor surat, perihal/judul kegiatan, pihak/pelaksana, atau tanggal..."
+                       class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+              </div>
+
+              <div class="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <template x-if="filteredReferenceCandidates.length === 0">
+                  <div class="p-4 text-center text-xs text-slate-400">
+                    Tidak ditemukan arsip atau tugas yang sesuai pada kategori ini.
+                  </div>
+                </template>
+
+                <template x-for="cand in filteredReferenceCandidates" :key="cand.sumber_tipe + '_' + cand.id_referensi">
+                  <button type="button"
+                          @click="applyReferenceCandidate(cand)"
+                          :class="albumForm.id_referensi === cand.id_referensi && albumForm.sumber_tipe === cand.sumber_tipe
+                            ? 'bg-indigo-50/90 dark:bg-indigo-950/60'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'"
+                          class="w-full text-left p-2.5 transition flex items-start justify-between gap-2.5 cursor-pointer">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase"
+                              :class="getSourceBadgeClass(cand.sumber_tipe)"
+                              x-text="getSourceLabel(cand.sumber_tipe)"></span>
+                        <span class="font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
+                              x-text="cand.nomor_referensi || cand.id_referensi"></span>
+                        <span class="text-[10px] text-slate-400"
+                              x-text="'• ' + formatDateSafe(cand.tgl_kegiatan)"></span>
+                      </div>
+                      <div class="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-1 mt-0.5"
+                           x-text="cand.judul_kegiatan"></div>
+                      <div class="text-[11px] text-slate-500 line-clamp-1"
+                           x-text="(cand.pihak ? (cand.pihak + ' • ') : '') + (cand.lokasi_kegiatan || 'Desa Selasari')"></div>
+                    </div>
+                    <span class="px-2 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-bold shrink-0 self-center">
+                      Pilih
+                    </span>
+                  </button>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- FORM METADATA ALBUM -->
       <div class="space-y-3">
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Judul Kegiatan</label>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Judul Kegiatan *</label>
           <input type="text"
                  x-model="albumForm.judul_kegiatan"
                  placeholder="Contoh: Musyawarah Desa RKPDes Tahun 2026"
@@ -151,7 +339,7 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tanggal Kegiatan</label>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tanggal Kegiatan *</label>
             <input type="date"
                    x-model="albumForm.tgl_kegiatan"
                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
@@ -169,6 +357,7 @@
           <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Deskripsi / Catatan Kegiatan</label>
           <textarea rows="2"
                     x-model="albumForm.deskripsi"
+                    placeholder="Ringkasan pelaksanaan kegiatan, peserta, atau hasil tindak lanjut..."
                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
         </div>
 
@@ -186,16 +375,26 @@
                    class="hidden">
           </label>
 
+          <div class="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+            <button type="button"
+                    :disabled="uploading || (30 - albumForm.photos.length - pendingFiles.length) <= 0"
+                    @click="openDrivePhotoPicker()"
+                    class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 disabled:opacity-50 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">add_to_drive</span>
+              <span>Pilih Foto dari Drive</span>
+            </button>
+          </div>
+
           <template x-if="pendingFiles.length > 0">
-            <div class="mt-3 space-y-2 max-h-40 overflow-y-auto">
+            <div class="mt-3 space-y-2 max-h-44 overflow-y-auto">
               <template x-for="(pf, pIdx) in pendingFiles" :key="pIdx">
-                <div class="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200 text-xs">
+                <div class="flex items-center gap-2 bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">
                   <span class="font-bold text-indigo-600" x-text="(pIdx + 1) + '.'"></span>
                   <span class="truncate max-w-[140px]" x-text="pf.file.name"></span>
                   <input type="text"
                          x-model="pf.caption"
                          placeholder="Keterangan foto (opsional)"
-                         class="flex-1 px-2 py-1 border border-slate-200 rounded text-xs">
+                         class="flex-1 px-2 py-1 border border-slate-200 dark:border-slate-700 rounded text-xs">
                   <button type="button"
                           :disabled="uploading"
                           @click="pendingFiles.splice(pIdx, 1)"
@@ -222,6 +421,7 @@
                   <button type="button"
                           :disabled="uploading"
                           @click="albumForm.photos.splice(idx, 1)"
+                          title="Hapus foto dari album"
                           class="absolute top-1 right-1 bg-rose-600 text-white rounded-full p-0.5 opacity-90 hover:opacity-100 cursor-pointer">
                     <span class="material-symbols-outlined text-[14px]">close</span>
                   </button>
@@ -231,18 +431,28 @@
           </div>
         </template>
 
+        <!-- Progress Bar Unggah Bertahap -->
         <div x-show="uploading"
-             class="p-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-2">
-          <div class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-          <span x-text="uploadProgressText"></span>
+             class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 text-xs font-bold space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+              <span x-text="uploadProgressText"></span>
+            </div>
+            <span x-text="uploadProgressPercent + '%'"></span>
+          </div>
+          <div class="w-full h-1.5 bg-indigo-200/70 dark:bg-slate-700 rounded-full overflow-hidden">
+            <div class="h-full bg-indigo-600 transition-all duration-300"
+                 :style="'width:' + uploadProgressPercent + '%'"></div>
+          </div>
         </div>
       </div>
 
-      <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
         <button type="button"
                 :disabled="uploading"
                 @click="uploadModalOpen = false"
-                class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">
+                class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">
           Batal
         </button>
         <button type="button"
@@ -255,7 +465,9 @@
     </div>
   </div>
 
-  <!-- MODAL LIGHTBOX GALERI FOTO -->
+  <!-- ======================================================================= -->
+  <!-- MODAL LIGHTBOX GALERI FOTO                                              -->
+  <!-- ======================================================================= -->
   <div x-show="lightboxOpen && lightboxAlbum"
        style="display: none;"
        class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-4">
@@ -264,6 +476,17 @@
         <h4 class="text-sm font-bold" x-text="lightboxAlbum ? lightboxAlbum.judul_kegiatan : ''"></h4>
         <p class="text-xs text-slate-400"
            x-text="(lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos.length) ? ('Foto ' + (lightboxIndex + 1) + ' dari ' + lightboxAlbum.photos.length) : ''"></p>
+      </div>
+      <div class="max-w-4xl w-full flex items-center justify-between text-white mb-3">
+      <div>
+        <h4 class="text-sm font-bold" x-text="lightboxAlbum ? lightboxAlbum.judul_kegiatan : ''"></h4>
+        <p class="text-xs text-slate-400"
+           x-text="(lightboxAlbum && lightboxAlbum.photos && lightboxAlbum.photos.length) ? ('Foto ' + (lightboxIndex + 1) + ' dari ' + lightboxAlbum.photos.length) : ''"></p>
+        <p class="text-[11px] text-indigo-300 mt-0.5 flex items-center gap-1">
+          <span class="material-symbols-outlined text-[14px]">person</span>
+          <span>Pengunggah:</span>
+          <strong class="font-semibold text-white" x-text="getLightboxUploaderName()"></strong>
+        </p>
       </div>
       <button type="button"
               @click="lightboxOpen = false"
@@ -301,17 +524,150 @@
 (function () {
   'use strict';
 
+  var SOURCE_META = {
+    ALL:          { label: 'Semua Sumber', badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' },
+    UMUM:         { label: 'Umum',         badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' },
+    MASUK:        { label: 'Surat Masuk',  badge: 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300' },
+    KELUAR:       { label: 'Surat Keluar', badge: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' },
+    BERITA_ACARA: { label: 'Berita Acara', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' },
+    TUGAS:        { label: 'Tugas / SPD',  badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' },
+    KETERANGAN:   { label: 'Keterangan',   badge: 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' },
+    KEPUTUSAN:    { label: 'SK / Regulasi',badge: 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' }
+  };
+
+  function normalizeSourceType(raw) {
+    var s = String(raw || 'UMUM').trim().toUpperCase();
+    if (!s || s === 'NON_REF' || s === 'LAINNYA') return 'UMUM';
+    if (s === 'SURAT_MASUK' || s === 'AGENDA_MASUK') return 'MASUK';
+    if (s === 'SURAT_KELUAR' || s === 'AGENDA_KELUAR') return 'KELUAR';
+    if (s === 'BA') return 'BERITA_ACARA';
+    if (s === 'SURAT_TUGAS' || s === 'SPT' || s === 'SPD' || s === 'SPPD') return 'TUGAS';
+    if (s === 'SURAT_KETERANGAN' || s === 'REG_KETERANGAN') return 'KETERANGAN';
+    if (s === 'SK' || s === 'PERDES' || s === 'PERKADES' || s === 'REGULASI') return 'KEPUTUSAN';
+    return SOURCE_META[s] ? s : 'UMUM';
+  }
+
+  function toIsoYmd(rawDate) {
+    if (!rawDate) return new Date().toISOString().split('T')[0];
+    if (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.formatDateISO === 'function') {
+      var iso = window.DIGARSARI_UTILS.formatDateISO(rawDate);
+      if (iso) return iso;
+    }
+    var s = String(rawDate).trim().split('T')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    return new Date().toISOString().split('T')[0];
+  }
+
+  function getActivityDetailsSafe(item) {
+    if (window.DIGARSARI_PROD && typeof window.DIGARSARI_PROD.extractActivityDetails === 'function') {
+      return window.DIGARSARI_PROD.extractActivityDetails(item);
+    }
+    if (typeof window.extractActivityDetailsFromMetadata_ === 'function') {
+      return window.extractActivityDetailsFromMetadata_(item);
+    }
+    return { tanggalISO: '', tempat: '', agenda: '', metadata: {} };
+  }
+
+  function pickNomorRefSafe(doc) {
+    if (!doc || typeof doc !== 'object') return '-';
+    var raw =
+      doc.nomor_referensi ||
+      doc.no_surat ||
+      doc.no_register ||
+      doc.nomor_spt ||
+      doc.nomor_spd ||
+      doc.no_sk ||
+      doc.nomor ||
+      '-';
+    var clean = String(raw || '').trim();
+    return clean || '-';
+  }
+
+  function pickJudulKegiatanSafe(doc, explicitNomor) {
+    if (!doc || typeof doc !== 'object') return '';
+    var act = getActivityDetailsSafe(doc);
+    var meta = (act && act.metadata && typeof act.metadata === 'object') ? act.metadata : {};
+    var nomorNorm = String(explicitNomor || pickNomorRefSafe(doc) || '').trim().toLowerCase();
+
+    var ketGabungan = '';
+    if (doc.jenis_keterangan) {
+      ketGabungan = String(doc.jenis_keterangan).trim() +
+        (doc.pemohon_nama ? (' — ' + String(doc.pemohon_nama).trim()) : '');
+    }
+
+    var candidates = [
+      doc.judul_kegiatan,
+      doc.nama_kegiatan,
+      doc.ringkasan,
+      doc.perihal,
+      doc.maksud_tugas,
+      doc.tentang,
+      ketGabungan,
+      doc.uraian,
+      doc.isi_ringkas,
+      doc.subjek,
+      doc.hal,
+      doc.judul,
+      doc.title,
+      doc.kegiatan,
+      act.agenda,
+      meta.judul_kegiatan,
+      meta.perihal,
+      meta.uraian,
+      meta.subjek,
+      meta.hal,
+      meta.kegiatan
+    ];
+
+    for (var i = 0; i < candidates.length; i++) {
+      var val = String(candidates[i] === null || candidates[i] === undefined ? '' : candidates[i]).trim();
+      if (!val || val === '-') continue;
+      if (nomorNorm && nomorNorm !== '-' && val.toLowerCase() === nomorNorm) continue;
+      return val;
+    }
+
+    return '';
+  }
+
   window.dokumentasiModule = function () {
     var todayStr = new Date().toISOString().split('T')[0];
 
     return {
       searchDok: '',
+      filterSourceType: 'ALL',
       uploadModalOpen: false,
+      refPickerOpen: false,
+      refPickerSource: 'ALL',
+      refPickerQuery: '',
+      selectedRefTitle: '',
       lightboxOpen: false,
       lightboxAlbum: null,
       lightboxIndex: 0,
       uploading: false,
       uploadProgressText: '',
+      uploadProgressPercent: 0,
+
+      sourceFilterTabs: [
+        { key: 'ALL', label: 'Semua' },
+        { key: 'UMUM', label: 'Umum' },
+        { key: 'MASUK', label: 'Surat Masuk' },
+        { key: 'KELUAR', label: 'Surat Keluar' },
+        { key: 'BERITA_ACARA', label: 'Berita Acara' },
+        { key: 'TUGAS', label: 'Tugas / SPD' },
+        { key: 'KETERANGAN', label: 'Keterangan' },
+        { key: 'KEPUTUSAN', label: 'SK / Regulasi' }
+      ],
+
+      referenceSourceTabs: [
+        { key: 'ALL', label: 'Semua Arsip & Tugas' },
+        { key: 'UMUM', label: 'Umum (Tanpa Ref)' },
+        { key: 'MASUK', label: 'Surat Masuk' },
+        { key: 'KELUAR', label: 'Surat Keluar' },
+        { key: 'BERITA_ACARA', label: 'Berita Acara' },
+        { key: 'TUGAS', label: 'Surat Tugas / SPD' },
+        { key: 'KETERANGAN', label: 'Surat Keterangan' },
+        { key: 'KEPUTUSAN', label: 'SK / Regulasi' }
+      ],
 
       albumForm: {
         id: '',
@@ -333,59 +689,411 @@
         var self = this;
         var store = this.$store && this.$store.app;
 
-        window.addEventListener('digarsari:open-dokumentasi-from-ref', function (e) {
-          self.openNewAlbumModal();
-          if (e && e.detail) {
-            self.albumForm.sumber_tipe = e.detail.sumber_tipe || 'AGENDA';
-            self.albumForm.id_referensi = e.detail.id_referensi || '';
-            self.albumForm.nomor_referensi = e.detail.nomor_referensi || '-';
-            self.albumForm.judul_kegiatan = e.detail.judul_kegiatan || '';
-            if (e.detail.tgl_kegiatan) self.albumForm.tgl_kegiatan = e.detail.tgl_kegiatan;
-            if (e.detail.lokasi_kegiatan) self.albumForm.lokasi_kegiatan = e.detail.lokasi_kegiatan;
+        function handleIncomingReferenceEvent(e) {
+          var detail = (e && e.detail) || {};
+          var docObj = (detail.doc && typeof detail.doc === 'object') ? detail.doc : null;
+          var srcType = normalizeSourceType(detail.sumber_tipe || detail.type || (docObj && (docObj.type || docObj.tipe)) || 'AGENDA');
+          var refId = String(detail.id_referensi || detail.docId || detail.id || (docObj && docObj.id) || '').trim();
+          var refNo = String(detail.nomor_referensi || detail.no_surat || (docObj ? pickNomorRefSafe(docObj) : '-') || '-').trim();
+
+          var act = docObj ? getActivityDetailsSafe(docObj) : { tanggalISO: '', tempat: '', agenda: '' };
+          var titleFromDetail = String(detail.judul_kegiatan || detail.judul || '').trim();
+          if (refNo && refNo !== '-' && titleFromDetail.toLowerCase() === refNo.toLowerCase()) {
+            titleFromDetail = '';
           }
-          if (store) store.navTo('dokumentasi');
+          var titleRaw = titleFromDetail || (docObj ? pickJudulKegiatanSafe(docObj, refNo) : '');
+
+          var dateRaw = detail.tgl_kegiatan || act.tanggalISO || (docObj && (docObj.tgl_berangkat || docObj.tgl_surat || docObj.tgl_utama)) || '';
+          var locRaw = String(detail.lokasi_kegiatan || act.tempat || (docObj && (docObj.tempat_tujuan || docObj.lokasi)) || 'Desa Selasari').trim();
+          var descRaw = String(detail.deskripsi || '').trim();
+
+          self.openNewAlbumModal({
+            sumber_tipe: refId ? srcType : 'UMUM',
+            id_referensi: refId,
+            nomor_referensi: refNo || '-',
+            judul_kegiatan: titleRaw,
+            tgl_kegiatan: dateRaw ? toIsoYmd(dateRaw) : new Date().toISOString().split('T')[0],
+            lokasi_kegiatan: locRaw || 'Desa Selasari',
+            deskripsi: descRaw,
+            selectedRefTitle: titleRaw,
+            openPicker: false
+          });
+
+          if (store && typeof store.navTo === 'function') {
+            store.navTo('dokumentasi');
+          } else if (store) {
+            store.activeView = 'dokumentasi';
+          }
+        }
+
+        window.addEventListener('digarsari:open-dokumentasi-from-ref', handleIncomingReferenceEvent);
+        window.addEventListener('digarsari:open-dokumentasi-for-doc', handleIncomingReferenceEvent);
+        window.addEventListener('digarsari:create-dokumentasi-from-doc', handleIncomingReferenceEvent);
+
+        if (window.__pendingCreateDokumentasiFromDoc) {
+          var pendingDoc = window.__pendingCreateDokumentasiFromDoc;
+          window.__pendingCreateDokumentasiFromDoc = null;
+          setTimeout(function () {
+            handleIncomingReferenceEvent({ detail: { doc: pendingDoc } });
+          }, 50);
+        }
+      },
+
+      getSourceLabel: function (rawType) {
+        var norm = normalizeSourceType(rawType);
+        return (SOURCE_META[norm] && SOURCE_META[norm].label) || 'Umum';
+      },
+
+      getSourceBadgeClass: function (rawType) {
+        var norm = normalizeSourceType(rawType);
+        return (SOURCE_META[norm] && SOURCE_META[norm].badge) || SOURCE_META.UMUM.badge;
+      },
+
+      formatDateSafe: function (val) {
+        if (!val) return '-';
+        if (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.formatDateIndoLong === 'function') {
+          return window.DIGARSARI_UTILS.formatDateIndoLong(val);
+        }
+        return String(val);
+      },
+
+      hasLinkedReference: function (alb) {
+        if (!alb) return false;
+        var norm = normalizeSourceType(alb.sumber_tipe);
+        var hasNo = alb.nomor_referensi && String(alb.nomor_referensi).trim() !== '' && String(alb.nomor_referensi).trim() !== '-';
+        var hasId = alb.id_referensi && String(alb.id_referensi).trim() !== '';
+        return norm !== 'UMUM' && Boolean(hasNo || hasId);
+      },
+
+      openSourceDocumentHub: function (alb) {
+        var store = this.$store && this.$store.app;
+        if (!store || typeof store.openDocumentHub !== 'function' || !alb) return;
+        var norm = normalizeSourceType(alb.sumber_tipe);
+        var targetId = String(alb.id_referensi || '').trim();
+        if (norm !== 'UMUM' && targetId) {
+          store.openDocumentHub(norm, targetId);
+        } else {
+          store.openDocumentHub('DOKUMENTASI', alb.id);
+        }
+      },
+
+      countAlbumsBySource: function (sourceKey) {
+        var store = this.$store && this.$store.app;
+        var list = (store && store.dokumentasiList) || [];
+        if (sourceKey === 'ALL') return list.length;
+        return list.filter(function (alb) {
+          return normalizeSourceType(alb.sumber_tipe) === sourceKey;
+        }).length;
+      },
+
+      _normalizeDrivePhoto: function (file) {
+        if (!file) return null;
+        var fileId = String(file.id || file.file_id || '').trim();
+        var rawThumb = String(file.thumb_url || file.thumbnailLink || '').trim();
+        var thumbUrl = rawThumb || (fileId ? ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w800') : '');
+        var viewUrl = String(file.url || file.alternateLink || (fileId ? ('https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view') : '')).trim();
+        return {
+          file_id: fileId,
+          name: String(file.name || file.file_name || 'Foto Drive').trim(),
+          thumb_url: thumbUrl,
+          view_url: viewUrl,
+          source: 'DRIVE',
+          caption: ''
+        };
+      },
+
+      openDrivePhotoPicker: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        var remaining = 30 - (this.albumForm.photos.length + this.pendingFiles.length);
+        if (remaining <= 0) {
+          if (store && typeof store.notify === 'function') {
+            store.notify('Batas maksimal 30 foto per album telah tercapai.', 'warning');
+          }
+          return;
+        }
+        if (typeof window.openDrivePickerModal !== 'function') {
+          if (store && typeof store.notify === 'function') {
+            store.notify('Penjelajah Google Drive belum tersedia.', 'error');
+          }
+          return;
+        }
+
+        window.openDrivePickerModal(function (pickedFile) {
+          var normalized = self._normalizeDrivePhoto(pickedFile);
+          if (!normalized || (!normalized.file_id && !normalized.thumb_url)) {
+            if (store && typeof store.notify === 'function') {
+              store.notify('Berkas Google Drive tidak memiliki ID atau pratinjau gambar.', 'warning');
+            }
+            return;
+          }
+          var exists = self.albumForm.photos.some(function (p) {
+            return normalized.file_id && String(p.file_id || '') === normalized.file_id;
+          });
+          if (exists) {
+            if (store && typeof store.notify === 'function') {
+              store.notify('Foto dari Drive ini sudah ada di daftar album.', 'info');
+            }
+            return;
+          }
+          self.albumForm.photos.push(normalized);
+          if (store && typeof store.notify === 'function') {
+            store.notify('Foto "' + normalized.name + '" ditambahkan dari Drive.', 'success');
+          }
         });
+      },
+
+      getLightboxUploaderName: function () {
+        var alb = this.lightboxAlbum || {};
+        var photos = Array.isArray(alb.photos) ? alb.photos : [];
+        var currentPhoto = photos[this.lightboxIndex] || {};
+        var candidate =
+          currentPhoto.uploaded_by ||
+          currentPhoto.pengunggah ||
+          currentPhoto.nama_pengunggah ||
+          alb.pengunggah ||
+          alb.nama_pengunggah ||
+          alb.uploaded_by ||
+          alb.dibuat_oleh ||
+          alb.created_by ||
+          '';
+        var clean = String(candidate || '').trim();
+        return clean || '-';
       },
 
       get filteredAlbums() {
         var store = this.$store && this.$store.app;
         var q = String(this.searchDok || '').toLowerCase().trim();
+        var srcFilter = String(this.filterSourceType || 'ALL').toUpperCase();
+
         return ((store && store.dokumentasiList) || []).filter(function (alb) {
+          if (srcFilter !== 'ALL' && normalizeSourceType(alb.sumber_tipe) !== srcFilter) {
+            return false;
+          }
           if (!q) return true;
-          return (
-            String(alb.judul_kegiatan || '').toLowerCase().indexOf(q) !== -1 ||
-            String(alb.lokasi_kegiatan || '').toLowerCase().indexOf(q) !== -1 ||
-            String(alb.nomor_referensi || '').toLowerCase().indexOf(q) !== -1
-          );
+          var hay = [
+            alb.judul_kegiatan,
+            alb.lokasi_kegiatan,
+            alb.nomor_referensi,
+            alb.id_referensi,
+            alb.deskripsi,
+            normalizeSourceType(alb.sumber_tipe)
+          ].join(' ').toLowerCase();
+          return hay.indexOf(q) !== -1;
         });
       },
 
-      openNewAlbumModal: function () {
+      get allReferenceCandidates() {
+        var store = this.$store && this.$store.app;
+        if (!store) return [];
+
+        var seen = {};
+        var results = [];
+
+        function pushCandidate(rawItem, forcedType) {
+          if (!rawItem || typeof rawItem !== 'object') return;
+          var tipe = normalizeSourceType(forcedType || rawItem.type || rawItem.tipe || rawItem.kategori_dokumen);
+          if (tipe === 'UMUM') return;
+
+          var idRef = String(rawItem.id || rawItem.doc_id || '').trim();
+          if (!idRef) return;
+          var dedupKey = tipe + '::' + idRef;
+          if (seen[dedupKey]) return;
+          seen[dedupKey] = true;
+
+          var act = getActivityDetailsSafe(rawItem);
+          var noRef = pickNomorRefSafe(rawItem);
+          var judul = pickJudulKegiatanSafe(rawItem, noRef);
+
+          var tgl = act.tanggalISO ||
+            rawItem.tgl_berangkat ||
+            rawItem.tgl_surat ||
+            rawItem.tgl_utama ||
+            rawItem.tgl_ditetapkan ||
+            rawItem.tanggal ||
+            '';
+
+          var lokasi = String(
+            act.tempat ||
+            rawItem.tempat_tujuan ||
+            rawItem.lokasi_kegiatan ||
+            rawItem.lokasi ||
+            'Desa Selasari'
+          ).trim();
+
+          var pihak = String(
+            rawItem.pihak ||
+            rawItem.pelaksana_utama ||
+            rawItem.pelaksana_nama ||
+            rawItem.pemohon_nama ||
+            rawItem.penandatangan ||
+            ''
+          ).trim();
+
+          var deskripsiParts = [];
+          if (act.waktu) deskripsiParts.push('Waktu: ' + act.waktu);
+          if (pihak && pihak !== '-') deskripsiParts.push('Pihak/Pelaksana: ' + pihak);
+          if (rawItem.keperluan && rawItem.keperluan !== '-') deskripsiParts.push('Keperluan: ' + rawItem.keperluan);
+
+          results.push({
+            sumber_tipe: tipe,
+            id_referensi: idRef,
+            nomor_referensi: noRef || '-',
+            judul_kegiatan: judul || (pihak && pihak !== '-' ? pihak : '(Tanpa Perihal / Judul)'),
+            judul_form: judul,
+            tgl_kegiatan: toIsoYmd(tgl),
+            lokasi_kegiatan: lokasi || 'Desa Selasari',
+            pihak: pihak,
+            deskripsi: deskripsiParts.join(' | ')
+          });
+        }
+
+        function collectPool(pool, forcedType) {
+          if (!Array.isArray(pool)) return;
+          for (var i = 0; i < pool.length; i++) {
+            pushCandidate(pool[i], forcedType);
+          }
+        }
+
+        collectPool(store.suratMasukList || store.suratMasuk, 'MASUK');
+        collectPool(store.suratKeluarList || store.suratKeluar, 'KELUAR');
+        collectPool(store.beritaAcaraList || store.beritaAcara, 'BERITA_ACARA');
+        collectPool(store.tugasList || store.suratTugasList || store.sptList, 'TUGAS');
+        collectPool(store.keteranganList, 'KETERANGAN');
+        collectPool(store.regulasiList || store.skList || store.keputusanList, 'KEPUTUSAN');
+        collectPool(store.documents || store.allDocuments, null);
+
+        results.sort(function (a, b) {
+          return String(b.tgl_kegiatan || '').localeCompare(String(a.tgl_kegiatan || ''));
+        });
+
+        return results;
+      },
+
+      get filteredReferenceCandidates() {
+        var src = String(this.refPickerSource || 'ALL').toUpperCase();
+        var q = String(this.refPickerQuery || '').toLowerCase().trim();
+        if (src === 'UMUM') return [];
+
+        return this.allReferenceCandidates.filter(function (cand) {
+          if (src !== 'ALL' && cand.sumber_tipe !== src) return false;
+          if (!q) return true;
+          var hay = [
+            cand.nomor_referensi,
+            cand.id_referensi,
+            cand.judul_kegiatan,
+            cand.judul_form,
+            cand.pihak,
+            cand.lokasi_kegiatan,
+            cand.tgl_kegiatan
+          ].join(' ').toLowerCase();
+          return hay.indexOf(q) !== -1;
+        }).slice(0, 60);
+      },
+
+      onSelectPickerSource: function (srcKey) {
+        this.refPickerSource = srcKey;
+        if (srcKey === 'UMUM') {
+          this.detachReference(true);
+        }
+      },
+
+      applyReferenceCandidate: function (cand) {
+        if (!cand) return;
+        var nomorRef = String(cand.nomor_referensi || '-').trim();
+        var judulBersih = String(cand.judul_form !== undefined ? cand.judul_form : (cand.judul_kegiatan || '')).trim();
+        if (nomorRef && nomorRef !== '-' && judulBersih.toLowerCase() === nomorRef.toLowerCase()) {
+          judulBersih = '';
+        }
+
+        this.albumForm.sumber_tipe = cand.sumber_tipe;
+        this.albumForm.id_referensi = cand.id_referensi;
+        this.albumForm.nomor_referensi = nomorRef || '-';
+        this.albumForm.judul_kegiatan = judulBersih;
+        this.albumForm.tgl_kegiatan = cand.tgl_kegiatan || this.albumForm.tgl_kegiatan;
+        this.albumForm.lokasi_kegiatan = cand.lokasi_kegiatan || 'Desa Selasari';
+        if (!this.albumForm.deskripsi && cand.deskripsi) {
+          this.albumForm.deskripsi = cand.deskripsi;
+        }
+        this.selectedRefTitle = judulBersih || cand.judul_kegiatan || '';
+        this.refPickerOpen = false;
+
+        var store = this.$store && this.$store.app;
+        if (store && typeof store.notify === 'function') {
+          store.notify('Referensi ' + this.getSourceLabel(cand.sumber_tipe) + ' (' + (nomorRef || '-') + ') ditautkan.', 'info');
+        }
+      },
+
+      detachReference: function (silent) {
+        this.albumForm.sumber_tipe = 'UMUM';
+        this.albumForm.id_referensi = '';
+        this.albumForm.nomor_referensi = '-';
+        this.selectedRefTitle = '';
+        if (!silent) {
+          var store = this.$store && this.$store.app;
+          if (store && typeof store.notify === 'function') {
+            store.notify('Referensi arsip dilepas. Mode diatur ke Kegiatan Umum.', 'info');
+          }
+        }
+      },
+
+      openNewAlbumModal: function (preset) {
+        preset = preset || {};
+        var initSource = normalizeSourceType(preset.sumber_tipe || 'UMUM');
+        var presetNo = String(preset.nomor_referensi || '-').trim();
+        var presetJudul = String(preset.judul_kegiatan || '').trim();
+        if (presetNo && presetNo !== '-' && presetJudul.toLowerCase() === presetNo.toLowerCase()) {
+          presetJudul = '';
+        }
+
         this.albumForm = {
           id: '',
-          sumber_tipe: 'UMUM',
-          id_referensi: '',
-          nomor_referensi: '-',
-          judul_kegiatan: '',
-          tgl_kegiatan: new Date().toISOString().split('T')[0],
-          lokasi_kegiatan: 'Desa Selasari',
-          deskripsi: '',
+          sumber_tipe: initSource,
+          id_referensi: preset.id_referensi || '',
+          nomor_referensi: presetNo || '-',
+          judul_kegiatan: presetJudul,
+          tgl_kegiatan: preset.tgl_kegiatan || new Date().toISOString().split('T')[0],
+          lokasi_kegiatan: preset.lokasi_kegiatan || 'Desa Selasari',
+          deskripsi: preset.deskripsi || '',
           folder_drive_id: '',
           folder_drive_url: '',
           photos: [],
           expected_updated_at: ''
         };
+        this.selectedRefTitle = preset.selectedRefTitle || presetJudul || '';
+        this.refPickerSource = initSource === 'UMUM' ? 'ALL' : initSource;
+        this.refPickerQuery = '';
+        this.refPickerOpen = preset.openPicker !== undefined ? Boolean(preset.openPicker) : (initSource === 'UMUM');
         this.pendingFiles = [];
+        this.uploadProgressPercent = 0;
         var fileEl = document.getElementById('dok-album-file-input');
         if (fileEl) fileEl.value = '';
         this.uploadModalOpen = true;
       },
 
       openEditAlbumModal: function (alb) {
-        this.albumForm = JSON.parse(JSON.stringify(alb));
-        this.albumForm.photos = Array.isArray(this.albumForm.photos) ? this.albumForm.photos : [];
-        this.albumForm.expected_updated_at = alb.updated_at || '';
+        var cloned = JSON.parse(JSON.stringify(alb));
+        var normType = normalizeSourceType(cloned.sumber_tipe);
+        this.albumForm = {
+          id: cloned.id || '',
+          sumber_tipe: normType,
+          id_referensi: cloned.id_referensi || '',
+          nomor_referensi: cloned.nomor_referensi || '-',
+          judul_kegiatan: cloned.judul_kegiatan || '',
+          tgl_kegiatan: toIsoYmd(cloned.tgl_kegiatan),
+          lokasi_kegiatan: cloned.lokasi_kegiatan || 'Desa Selasari',
+          deskripsi: cloned.deskripsi || '',
+          folder_drive_id: cloned.folder_drive_id || '',
+          folder_drive_url: cloned.folder_drive_url || '',
+          photos: Array.isArray(cloned.photos) ? cloned.photos : [],
+          expected_updated_at: alb.updated_at || ''
+        };
+        this.selectedRefTitle = cloned.judul_kegiatan || '';
+        this.refPickerSource = normType === 'UMUM' ? 'ALL' : normType;
+        this.refPickerQuery = '';
+        this.refPickerOpen = false;
         this.pendingFiles = [];
+        this.uploadProgressPercent = 0;
         var fileEl = document.getElementById('dok-album-file-input');
         if (fileEl) fileEl.value = '';
         this.uploadModalOpen = true;
@@ -420,11 +1128,15 @@
         }
 
         this.uploading = true;
+        this.uploadProgressPercent = 0;
         var newlyUploadedIds = [];
+        var totalSteps = this.pendingFiles.length + 1;
+
         try {
           for (var i = 0; i < this.pendingFiles.length; i++) {
             var item = this.pendingFiles[i];
             this.uploadProgressText = 'Mengompresi & mengunggah foto ' + (i + 1) + ' dari ' + this.pendingFiles.length + '...';
+            this.uploadProgressPercent = Math.round(((i + 0.3) / totalSteps) * 100);
 
             var compressed = await window.DIGARSARI_UTILS.compressImageFile(item.file, {
               maxWidth: 1600,
@@ -437,6 +1149,8 @@
               folder_drive_id: this.albumForm.folder_drive_id,
               tgl_kegiatan: this.albumForm.tgl_kegiatan,
               judul_kegiatan: this.albumForm.judul_kegiatan,
+              sumber_tipe: this.albumForm.sumber_tipe,
+              nomor_referensi: this.albumForm.nomor_referensi,
               index: this.albumForm.photos.length + 1,
               file_base64: compressed.base64,
               file_name: compressed.fileName,
@@ -454,15 +1168,20 @@
             if (upRes.photo && upRes.photo.file_id) {
               newlyUploadedIds.push(upRes.photo.file_id);
             }
+            this.uploadProgressPercent = Math.round(((i + 1) / totalSteps) * 100);
           }
 
-          this.uploadProgressText = 'Menyimpan metadata album ke database...';
+          this.uploadProgressText = 'Menyimpan metadata album & relasi arsip ke database...';
           var savePayload = Object.assign({}, this.albumForm, {
+            sumber_tipe: normalizeSourceType(this.albumForm.sumber_tipe),
+            nomor_referensi: this.albumForm.sumber_tipe === 'UMUM' ? '-' : (this.albumForm.nomor_referensi || '-'),
+            id_referensi: this.albumForm.sumber_tipe === 'UMUM' ? '' : (this.albumForm.id_referensi || ''),
             request_id: window.DIGARSARI_UTILS.generateRequestId('DOK')
           });
 
           var metaRes = await window.callApi('dokumentasi:saveMetadata', savePayload, { silent: true });
           if (metaRes && metaRes.success) {
+            this.uploadProgressPercent = 100;
             if (store) {
               store.notify(metaRes.message || 'Album dokumentasi berhasil disimpan!', 'success');
               await store.refreshAllData(true);
@@ -483,6 +1202,7 @@
         } finally {
           this.uploading = false;
           this.uploadProgressText = '';
+          this.uploadProgressPercent = 0;
         }
       },
 

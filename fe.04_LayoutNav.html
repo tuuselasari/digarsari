@@ -347,7 +347,6 @@
           Naskah &amp; Kegiatan</p>
 
         <button type="button"
-                x-show="$store.app.isAdmin"
                 @click="$store.app.navTo('regulasi')"
                 :class="$store.app.activeView === 'regulasi' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
@@ -362,16 +361,8 @@
           <span class="material-symbols-outlined text-[20px] shrink-0">assignment_ind</span>
           <span class="sidebar-text truncate">Surat Tugas &amp; SPD</span>
         </button>
-
-        <button type="button"
-                @click="$store.app.navTo('dokumentasi')"
-                :class="$store.app.activeView === 'dokumentasi' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
-                class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span class="material-symbols-outlined text-[20px] shrink-0">photo_library</span>
-          <span class="sidebar-text truncate">Galeri Dokumentasi</span>
-        </button>
         
-        <p class="sidebar-subtext px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Pelayanan Publik</p>
+        <p class="sidebar-subtext px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Pelayanan dan Dokumentasi</p>
 
         <button type="button"
                 @click="$store.app.navTo('keterangan')"
@@ -387,6 +378,14 @@
                 class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
           <span class="material-symbols-outlined text-[20px] shrink-0">transfer_within_a_station</span>
           <span class="sidebar-text truncate">Mutasi Penduduk</span>
+        </button>
+
+        <button type="button"
+                @click="$store.app.navTo('dokumentasi')"
+                :class="$store.app.activeView === 'dokumentasi' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+          <span class="material-symbols-outlined text-[20px] shrink-0">photo_library</span>
+          <span class="sidebar-text truncate">Galeri Dokumentasi</span>
         </button>
 
         <p class="sidebar-subtext px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Sistem

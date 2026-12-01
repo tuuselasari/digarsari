@@ -490,7 +490,7 @@
           get hasMissingShortcuts() {
             var canCreateSpt = this.relatedSptList.length === 0 && ['MASUK', 'KELUAR', 'BERITA_ACARA'].includes(this.docType);
             var canCreatePengantar = this.docType === 'KELUAR';
-            var canCreateDok = $store.app.canMutate && this.relatedDokList.length === 0 && !this.isTugasDoc && this.docType !== 'DOKUMENTASI';
+            var canCreateDok = $store.app.canMutate && this.relatedDokList.length === 0 && this.docType !== 'DOKUMENTASI';
             return canCreateSpt || canCreatePengantar || canCreateDok;
           },
           openSptDoc(spt) {
@@ -566,7 +566,22 @@
           },
           createDokumentasiFromDoc() {
             if (!this.rec) return;
-            var targetDoc = Object.assign({}, this.rec);
+            var sourceType = this.isTugasDoc ? 'TUGAS' : (this.docType || 'UMUM');
+            var targetDoc = Object.assign({}, this.rec, {
+              type: sourceType,
+              tipe: sourceType
+            });
+
+            var compat = window.DIGARSARI_COMPAT || window.DIGARSARI_PROD;
+            var details = (compat && typeof compat.extractActivityDetails === 'function')
+              ? compat.extractActivityDetails(targetDoc)
+              : { tanggalISO: '', waktu: '', tempat: '', agenda: '' };
+
+            var judul = String(targetDoc.maksud_tugas || targetDoc.ringkasan || targetDoc.judul_kegiatan || targetDoc.jenis_keterangan || '').trim();
+            var tglIso = details.tanggalISO || this.normalizeIsoDate(targetDoc.tgl_berangkat || targetDoc.tgl_spt || targetDoc.tgl_utama || targetDoc.tgl_surat || targetDoc.tgl_kegiatan);
+            var lokasi = String(targetDoc.tempat_tujuan || details.tempat || '').trim();
+            var nomorRef = String(targetDoc.nomor_spt || targetDoc.no_surat || targetDoc.no_register || '-').trim();
+
             window.__pendingCreateDokumentasiFromDoc = targetDoc;
             $store.app.docHub.open = false;
 
@@ -574,16 +589,66 @@
               $store.app.navTo('dokumentasi');
             }
 
-            var dispatchDok = function () {
-              window.dispatchEvent(new CustomEvent('digarsari:create-dokumentasi-from-doc', {
-                detail: { doc: targetDoc }
-              }));
+            var openDokForm = function () {
+              var dokView = document.getElementById('view-dokumentasi');
+              if (dokView && window.Alpine && typeof window.Alpine.$data === 'function') {
+                var dokData = window.Alpine.$data(dokView);
+                if (dokData) {
+                  if (typeof dokData.openNewAlbumModal === 'function') {
+                    dokData.openNewAlbumModal();
+                  } else {
+                    dokData.uploadModalOpen = true;
+                  }
+
+                  if (typeof dokData.applyReferenceCandidate === 'function') {
+                    dokData.applyReferenceCandidate({
+                      sumber_tipe: sourceType,
+                      id_referensi: String(targetDoc.id || ''),
+                      nomor_referensi: nomorRef,
+                      judul_kegiatan: judul,
+                      tgl_kegiatan: tglIso,
+                      lokasi_kegiatan: lokasi,
+                      deskripsi: details.agenda || ''
+                    });
+                  } else if (dokData.albumForm) {
+                    dokData.albumForm.sumber_tipe = sourceType;
+                    dokData.albumForm.id_referensi = String(targetDoc.id || '');
+                    dokData.albumForm.nomor_referensi = nomorRef;
+                    if (judul) dokData.albumForm.judul_kegiatan = judul;
+                    if (tglIso) dokData.albumForm.tgl_kegiatan = tglIso;
+                    if (lokasi) dokData.albumForm.lokasi_kegiatan = lokasi;
+                    if (details.agenda) dokData.albumForm.deskripsi = details.agenda;
+                  }
+                  window.__pendingCreateDokumentasiFromDoc = null;
+                  return true;
+                }
+              }
+              return false;
             };
 
-            setTimeout(dispatchDok, 60);
             setTimeout(function () {
-              if (window.__pendingCreateDokumentasiFromDoc) dispatchDok();
-            }, 200);
+              if (!openDokForm()) {
+                window.dispatchEvent(new CustomEvent('digarsari:create-dokumentasi-from-doc', {
+                  detail: { doc: targetDoc }
+                }));
+                window.dispatchEvent(new CustomEvent('digarsari:open-dokumentasi-from-ref', {
+                  detail: {
+                    sumber_tipe: sourceType,
+                    id_referensi: String(targetDoc.id || ''),
+                    nomor_referensi: nomorRef,
+                    judul_kegiatan: judul,
+                    tgl_kegiatan: tglIso,
+                    lokasi_kegiatan: lokasi
+                  }
+                }));
+              }
+            }, 60);
+
+            setTimeout(function () {
+              if (window.__pendingCreateDokumentasiFromDoc) {
+                openDokForm();
+              }
+            }, 220);
           },
 
           openBuktiFromHub() {
@@ -921,7 +986,7 @@
               </button>
 
               <button type="button"
-                      x-show="$store.app.canMutate && relatedDokList.length === 0 && !isTugasDoc && docType !== 'DOKUMENTASI'"
+                      x-show="$store.app.canMutate && relatedDokList.length === 0 && docType !== 'DOKUMENTASI'"
                       @click="createDokumentasiFromDoc()"
                       class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer">
                 <span class="material-symbols-outlined text-[16px]">add_photo_alternate</span>

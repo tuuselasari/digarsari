@@ -32,7 +32,16 @@ var GATEWAY_POLICY_ = {
     'system:saveTemplate': ['ADMIN'],
 
     'penduduk:importBatch': ['ADMIN'],
-    'privacy:revealIdentity': ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI']
+    'privacy:revealIdentity': ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI'],
+
+    'regulasi:list': ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI'],
+    'regulasi:save': ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI'],
+    'regulasi:status': ['ADMIN', 'SEKDES', 'KADES'],
+    'regulasi:status:BERLAKU': ['ADMIN', 'SEKDES', 'KADES'],
+    'regulasi:status:DIUBAH': ['ADMIN', 'SEKDES', 'KADES'],
+    'regulasi:status:DICABUT': ['ADMIN', 'SEKDES', 'KADES'],
+    'regulasi:status:DRAFT': ['ADMIN', 'SEKDES', 'KADES', 'KAUR'],
+    'regulasi:delete': ['ADMIN', 'SEKDES', 'KADES']
   }
 };
 

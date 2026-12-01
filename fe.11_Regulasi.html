@@ -537,7 +537,7 @@
         BUKU REGISTER PRODUK HUKUM DESA
       </h1>
       <p style="font-size: 10pt;" class="mt-0.5">
-        Tahun Anggaran <span x-text="$store.app.selectedYear"></span>
+        TAHUN <span x-text="$store.app.selectedYear"></span>
       </p>
     </div>
 
@@ -565,13 +565,13 @@
           <tr>
             <td class="border border-black px-2 py-1.5 text-center align-top" x-text="i + 1"></td>
             <td class="border border-black px-2 py-1.5 align-top">
-              <div class="font-bold" x-text="r.nomor_dokumen || '-'"></div>
+              <div x-text="r.nomor_dokumen || '-'"></div>
               <div class="text-[8.5pt]" x-text="r.tgl_penetapan_indo || r.tgl_penetapan"></div>
             </td>
             <td class="border border-black px-2 py-1.5 align-top" x-text="r.jenis_produk_label || r.jenis_produk"></td>
-            <td class="border border-black px-2 py-1.5 align-top font-bold" x-text="r.judul_tentang"></td>
+            <td class="border border-black px-2 py-1.5 align-top" x-text="r.judul_tentang"></td>
             <td class="border border-black px-2 py-1.5 align-top" x-text="r.nomor_lembaran_berita || '-'"></td>
-            <td class="border border-black px-2 py-1.5 text-center align-top font-bold" x-text="r.status_hukum || 'DRAFT'"></td>
+            <td class="border border-black px-2 py-1.5 text-center align-top" x-text="r.status_hukum || 'DRAFT'"></td>
           </tr>
         </template>
       </tbody>
