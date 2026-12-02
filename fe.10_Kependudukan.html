@@ -2,6 +2,7 @@
 <!-- DIGARSARI FRONTEND - fe.10_Kependudukan.html (Layer 3: Adminduk)     -->
 <!-- Mencakup:                                                             -->
 <!-- - VIEW 2C: Buku Register Mutasi Kependudukan & Impor Massal Penduduk -->
+<!-- - Form Mutasi terpadu di fe.06_Persuratan.html (via event)           -->
 <!-- - Controller Alpine: mutasiModule                                     -->
 <!-- ===================================================================== -->
 
@@ -160,7 +161,7 @@
       </div>
     </div>
 
-    <div class="overflow-x-auto">
+    <div class="sticky-table-wrap">
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -228,8 +229,8 @@
               </td>
 
               <td class="py-3.5 px-4 text-xs">
-                <div class="font-medium text-slate-700 dark:text-slate-200" x-text="item.pelapor_nama || item.dusun || item.dusun_asal || item.dusun_tujuan || '-'"></div>
-                <div class="text-slate-500 dark:text-slate-400 mt-0.5" x-text="item.pelapor_hubungan || (item.dusun ? ('Dusun ' + item.dusun) : '')"></div>
+                <div class="font-medium text-slate-700 dark:text-slate-200" x-text="item.pelapor_nama || ((item.dusun || item.dusun_asal || item.dusun_tujuan) ? (/^(dusun|dsn\.?)\b/i.test(String(item.dusun || item.dusun_asal || item.dusun_tujuan)) ? (item.dusun || item.dusun_asal || item.dusun_tujuan) : ('Dusun ' + (item.dusun || item.dusun_asal || item.dusun_tujuan))) : '-')"></div>
+                <div class="text-slate-500 dark:text-slate-400 mt-0.5" x-show="item.pelapor_hubungan || (item.pelapor_nama && item.dusun)" x-text="item.pelapor_hubungan || (/^(dusun|dsn\.?)\b/i.test(String(item.dusun || '')) ? item.dusun : ('Dusun ' + item.dusun))"></div>
               </td>
 
               <td class="py-3.5 px-4 whitespace-nowrap">
@@ -266,341 +267,7 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- MODAL 1: FORM TAMBAH / EDIT MUTASI KEPENDUDUKAN                    -->
-  <!-- =================================================================== -->
-  <div x-show="formModal.open" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-    <div @click.outside="formModal.open = false"
-      class="bg-white dark:bg-slate-800 w-full max-w-3xl rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
-        <div>
-          <h3 class="text-lg font-bold text-slate-800 dark:text-white"
-            x-text="(formModal.data.id ? 'Perbarui Register ' : 'Catat Register ') + typeLabel(activeType)"></h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">NIK &amp; No. KK dienkripsi otomatis (AES-256-CTR + HMAC) dan dimasking</p>
-        </div>
-        <button type="button" @click="formModal.open = false" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-          <i class="fa-solid fa-xmark text-xl"></i>
-        </button>
-      </div>
-
-      <form @submit.prevent="submitMutasiForm()" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-        <!-- Bilah Pencarian Buku Induk Penduduk -->
-        <div class="p-3.5 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-bold text-cyan-800 dark:text-cyan-300">
-              Ambil Data Warga dari Buku Induk Penduduk (Otomatis Isi Nama, NIK &amp; Alamat)
-            </span>
-            <select x-model="lookup.target"
-              class="px-2.5 py-1 rounded-lg border border-cyan-300 dark:border-cyan-700 bg-white dark:bg-slate-900 text-[11px] font-bold">
-              <option value="SUBJEK">Terapkan ke Subjek Utama (Jenazah / Pemohon)</option>
-              <option value="AYAH" x-show="activeType === 'KELAHIRAN'">Terapkan ke Data Ayah</option>
-              <option value="IBU" x-show="activeType === 'KELAHIRAN'">Terapkan ke Data Ibu</option>
-              <option value="PELAPOR">Terapkan ke Data Pelapor</option>
-            </select>
-          </div>
-          <div class="flex gap-2">
-            <input type="text"
-                   x-model="lookup.query"
-                   @keydown.enter.prevent="searchPendudukMutasi(lookup.target)"
-                   placeholder="Ketik Nama Lengkap atau 16 digit NIK warga..."
-                   class="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs">
-            <button type="button"
-                    @click="searchPendudukMutasi(lookup.target)"
-                    :disabled="lookup.loading"
-                    class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold cursor-pointer">
-              <span x-text="lookup.loading ? 'Mencari...' : 'Cari Warga'"></span>
-            </button>
-          </div>
-          <div x-show="lookup.matches.length > 0" class="divide-y divide-slate-200 dark:divide-slate-700 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 max-h-40 overflow-y-auto">
-            <template x-for="m in lookup.matches" :key="m.penduduk_id">
-              <button type="button"
-                      @click="applyPendudukMutasi(m)"
-                      class="w-full text-left px-3 py-2 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 text-xs flex items-center justify-between gap-2 cursor-pointer">
-                <div>
-                  <div class="font-bold text-slate-900 dark:text-white" x-text="m.nama_lengkap"></div>
-                  <div class="text-[11px] text-slate-500" x-text="'NIK: ' + (m.nik_plain || m.nik_masked) + ' • ' + (m.alamat || '-')"></div>
-                </div>
-                <span class="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 text-[10px] font-bold">Pilih</span>
-              </button>
-            </template>
-          </div>
-        </div>
-
-        <!-- Info Pencatatan Umum -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal Pencatatan *</label>
-            <input type="date" x-model="formModal.data.tgl_pencatatan" required
-              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Status Proses</label>
-            <select x-model="formModal.data.status_proses"
-              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              <option value="DRAFT">DRAFT</option>
-              <option value="DIPROSES">DIPROSES</option>
-              <option value="SELESAI">SELESAI</option>
-              <option value="BATAL">BATAL</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">No. Pengantar Desa</label>
-            <input type="text" x-model="formModal.data.no_pengantar_desa" placeholder="Opsional"
-              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-          </div>
-        </div>
-
-        <!-- FIELD KHUSUS: KELAHIRAN -->
-        <template x-if="activeType === 'KELAHIRAN'">
-          <div class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div class="md:col-span-2">
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Anak *</label>
-                <input type="text" x-model="formModal.data.nama_anak" required
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Jenis Kelamin</label>
-                <select x-model="formModal.data.jenis_kelamin"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-                  <option value="Laki-laki">Laki-laki</option>
-                  <option value="Perempuan">Perempuan</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal Lahir</label>
-                <input type="date" x-model="formModal.data.tgl_lahir"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pukul Lahir</label>
-                <input type="text" x-model="formModal.data.pukul_lahir" placeholder="Contoh: 07.30 WIB"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tempat / Dusun</label>
-                <input type="text" x-model="formModal.data.tempat_kelahiran" placeholder="RS / Puskesmas / Rumah / Dusun"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
-              <div class="space-y-2.5">
-                <p class="text-xs font-bold text-slate-700 dark:text-slate-300">Data Ayah Kandung</p>
-                <input type="text" x-model="formModal.data.ayah_nama" placeholder="Nama lengkap ayah"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                <input type="text" x-model="formModal.data.ayah_nik" maxlength="16"
-                  :placeholder="formModal.data.ayah_nik_masked || 'NIK Ayah (16 digit)'"
-                  class="w-full px-3 py-2 rounded-xl text-sm font-mono border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-              </div>
-              <div class="space-y-2.5">
-                <p class="text-xs font-bold text-slate-700 dark:text-slate-300">Data Ibu Kandung</p>
-                <input type="text" x-model="formModal.data.ibu_nama" placeholder="Nama lengkap ibu"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                <input type="text" x-model="formModal.data.ibu_nik" maxlength="16"
-                  :placeholder="formModal.data.ibu_nik_masked || 'NIK Ibu (16 digit)'"
-                  class="w-full px-3 py-2 rounded-xl text-sm font-mono border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-              </div>
-            </div>
-          </div>
-        </template>
-
-        <!-- FIELD KHUSUS: KEMATIAN -->
-        <template x-if="activeType === 'KEMATIAN'">
-          <div class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div class="md:col-span-2">
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Almarhum / Almarhumah *</label>
-                <input type="text" x-model="formModal.data.nama_jenazah" required
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">NIK Jenazah (16 Digit)</label>
-                <input type="text" x-model="formModal.data.nik" maxlength="16"
-                  :placeholder="formModal.data.nik_masked || '16 digit angka'"
-                  class="w-full px-3 py-2 rounded-xl text-sm font-mono border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal Meninggal</label>
-                <input type="date" x-model="formModal.data.tgl_meninggal"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tempat Meninggal</label>
-                <input type="text" x-model="formModal.data.tempat_meninggal" placeholder="Rumah / RS / Dusun"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Sebab Kematian</label>
-                <input type="text" x-model="formModal.data.sebab_kematian" placeholder="Sakit / Usia lanjut / dll."
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Alamat Terakhir</label>
-              <input type="text" x-model="formModal.data.alamat_terakhir"
-                class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-            </div>
-          </div>
-        </template>
-
-        <!-- FIELD KHUSUS: PINDAH -->
-        <template x-if="activeType === 'PINDAH'">
-          <div class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Pemohon Pindah *</label>
-                <input type="text" x-model="formModal.data.pemohon_nama" required
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">NIK Pemohon (16 Digit)</label>
-                <input type="text" x-model="formModal.data.pemohon_nik" maxlength="16"
-                  :placeholder="formModal.data.pemohon_nik_masked || '16 digit angka'"
-                  class="w-full px-3 py-2 rounded-xl text-sm font-mono border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Rencana Pindah &amp; Jumlah Jiwa</label>
-                <div class="flex gap-2">
-                  <input type="date" x-model="formModal.data.tgl_rencana_pindah"
-                    class="flex-1 px-2.5 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-                  <input type="number" min="1" x-model="formModal.data.jumlah_pindah" title="Jumlah Jiwa"
-                    class="w-20 px-2.5 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-                </div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Desa / Kelurahan Tujuan</label>
-                <input type="text" x-model="formModal.data.desa_tujuan"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Kecamatan Tujuan</label>
-                <input type="text" x-model="formModal.data.kec_tujuan"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Kabupaten / Kota Tujuan</label>
-                <input type="text" x-model="formModal.data.kab_tujuan"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Alasan Pindah</label>
-              <input type="text" x-model="formModal.data.alasan_pindah" placeholder="Pekerjaan / Pendidikan / Keluarga / Keamanan / dll."
-                class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-            </div>
-          </div>
-        </template>
-
-        <!-- FIELD KHUSUS: DATANG -->
-        <template x-if="activeType === 'DATANG'">
-          <div class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Pemohon Datang *</label>
-                <input type="text" x-model="formModal.data.pemohon_nama" required
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">NIK Pemohon (16 Digit)</label>
-                <input type="text" x-model="formModal.data.pemohon_nik" maxlength="16"
-                  :placeholder="formModal.data.pemohon_nik_masked || '16 digit angka'"
-                  class="w-full px-3 py-2 rounded-xl text-sm font-mono border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tgl. Kedatangan &amp; Jumlah Jiwa</label>
-                <div class="flex gap-2">
-                  <input type="date" x-model="formModal.data.tgl_kedatangan"
-                    class="flex-1 px-2.5 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-                  <input type="number" min="1" x-model="formModal.data.jumlah_datang" title="Jumlah Jiwa"
-                    class="w-20 px-2.5 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-                </div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Desa / Kelurahan Asal</label>
-                <input type="text" x-model="formModal.data.desa_asal"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Kecamatan Asal</label>
-                <input type="text" x-model="formModal.data.kec_asal"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Kabupaten / Kota Asal</label>
-                <input type="text" x-model="formModal.data.kab_asal"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">No. SKP / Surat Keterangan Pindah Asal</label>
-                <input type="text" x-model="formModal.data.no_skp_asal"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Alamat Tujuan di Desa</label>
-                <input type="text" x-model="formModal.data.alamat_tujuan"
-                  class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-              </div>
-            </div>
-          </div>
-        </template>
-
-        <!-- Data Pelapor (untuk Kelahiran & Kematian) -->
-        <div x-show="activeType === 'KELAHIRAN' || activeType === 'KEMATIAN'"
-          class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-700">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Pelapor</label>
-            <input type="text" x-model="formModal.data.pelapor_nama"
-              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">NIK Pelapor (16 Digit)</label>
-            <input type="text" x-model="formModal.data.pelapor_nik" maxlength="16"
-              :placeholder="formModal.data.pelapor_nik_masked || '16 digit angka'"
-              class="w-full px-3 py-2 rounded-xl text-sm font-mono border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Hubungan Pelapor</label>
-            <input type="text" x-model="formModal.data.pelapor_hubungan" placeholder="Orang Tua / Anak / Keluarga"
-              class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-          </div>
-        </div>
-
-        <div class="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
-          <button type="button" @click="formModal.open = false"
-            class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">
-            Batal
-          </button>
-          <button type="submit" :disabled="submitting"
-            class="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold bg-cyan-600 hover:bg-cyan-700 text-white disabled:opacity-50">
-            <i class="fa-solid fa-floppy-disk" :class="submitting ? 'fa-spin' : ''"></i>
-            <span x-text="submitting ? 'Menyimpan...' : 'Simpan Catatan'"></span>
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- =================================================================== -->
-  <!-- MODAL 2: DETAIL CATATAN MUTASI & PEMBUKAAN NIK BER-AUDIT            -->
+  <!-- MODAL 1: DETAIL CATATAN MUTASI & PEMBUKAAN NIK BER-AUDIT            -->
   <!-- =================================================================== -->
   <div x-show="detailModal.open" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
     <div @click.outside="detailModal.open = false"
@@ -629,8 +296,8 @@
             <div>
               <span class="text-xs text-slate-500 block">NIK Tersamar</span>
               <span class="font-mono text-slate-800 dark:text-slate-100"
-                x-text="detailModal.revealedNik || detailModal.item?.nik_masked || detailModal.item?.pemohon_nik_masked || detailModal.item?.ayah_nik_masked || '-'"></span>
-              <button type="button" x-show="(detailModal.item?.has_nik_enc || detailModal.item?.has_ayah_nik_enc) && !detailModal.revealedNik && canRevealNik()"
+                x-text="detailModal.revealedNik || detailModal.item?.nik_masked || detailModal.item?.pemohon_nik_masked || detailModal.item?.ayah_nik_masked || detailModal.item?.ibu_nik_masked || '-'"></span>
+              <button type="button" x-show="(detailModal.item?.has_nik_enc || detailModal.item?.has_ayah_nik_enc || detailModal.item?.has_ibu_nik_enc) && !detailModal.revealedNik && canRevealNik()"
                 @click="requestRevealNik(detailModal.item)"
                 class="ml-2 text-xs underline text-cyan-600 dark:text-cyan-400">
                 Buka NIK
@@ -647,8 +314,20 @@
               <div>Jenis Kelamin: <strong x-text="detailModal.item?.jenis_kelamin || '-'"></strong></div>
               <div>Tanggal / Pukul Lahir: <strong x-text="(detailModal.item?.tgl_lahir_indo || detailModal.item?.tgl_lahir || '-') + (detailModal.item?.pukul_lahir ? (' • ' + detailModal.item?.pukul_lahir) : '')"></strong></div>
               <div>Tempat Kelahiran: <strong x-text="detailModal.item?.tempat_kelahiran || '-'"></strong></div>
-              <div>Ayah Kandung: <strong x-text="detailModal.item?.ayah_nama || '-'"></strong> (<span class="font-mono" x-text="detailModal.item?.ayah_nik_masked || '-'"></span>)</div>
-              <div>Ibu Kandung: <strong x-text="detailModal.item?.ibu_nama || '-'"></strong> (<span class="font-mono" x-text="detailModal.item?.ibu_nik_masked || '-'"></span>)</div>
+              <div>
+                Ayah Kandung: <strong x-text="detailModal.item?.ayah_nama || '-'"></strong>
+                (<span class="font-mono" x-text="(detailModal.revealedFields && detailModal.revealedFields.AYAH_NIK) || detailModal.item?.ayah_nik_masked || '-'"></span>)
+                <button type="button" x-show="detailModal.item?.has_ayah_nik_enc && !(detailModal.revealedFields && detailModal.revealedFields.AYAH_NIK) && canRevealNik()"
+                  @click="requestRevealNik(detailModal.item, 'AYAH_NIK')"
+                  class="ml-1.5 underline text-cyan-600 dark:text-cyan-400">Buka NIK Ayah</button>
+              </div>
+              <div>
+                Ibu Kandung: <strong x-text="detailModal.item?.ibu_nama || '-'"></strong>
+                (<span class="font-mono" x-text="(detailModal.revealedFields && detailModal.revealedFields.IBU_NIK) || detailModal.item?.ibu_nik_masked || '-'"></span>)
+                <button type="button" x-show="detailModal.item?.has_ibu_nik_enc && !(detailModal.revealedFields && detailModal.revealedFields.IBU_NIK) && canRevealNik()"
+                  @click="requestRevealNik(detailModal.item, 'IBU_NIK')"
+                  class="ml-1.5 underline text-cyan-600 dark:text-cyan-400">Buka NIK Ibu</button>
+              </div>
               <div>Pelapor: <strong x-text="detailModal.item?.pelapor_nama || '-'"></strong> (<span class="font-mono" x-text="detailModal.item?.pelapor_hubungan || '-'"></span>)</div>
             </div>
           </template>
@@ -692,7 +371,7 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- MODAL 3: IMPOR MASSAL BUKU INDUK PENDUDUK (4.000+ BARIS)               -->
+  <!-- MODAL 2: IMPOR MASSAL BUKU INDUK PENDUDUK (4.000+ BARIS)               -->
   <!-- =================================================================== -->
   <div x-show="importModal.open" x-cloak
     class="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
@@ -867,7 +546,7 @@
             <td class="border border-black px-2 py-1.5 align-top" x-text="r.tgl_pencatatan_indo || r.tgl_pencatatan"></td>
             <td class="border border-black px-2 py-1.5 align-top">
               <div class="font-bold uppercase" x-text="r.subjek_nama"></div>
-              <div class="text-[8.5pt]" x-text="'NIK: ' + (r.nik_masked || r.pemohon_nik_masked || r.ayah_nik_masked || '-')"></div>
+              <div class="text-[8.5pt]" x-text="'NIK: ' + (r.nik_masked || r.pemohon_nik_masked || r.ayah_nik_masked || r.ibu_nik_masked || '-')"></div>
             </td>
             <td class="border border-black px-2 py-1.5 text-center align-top" x-text="r.jenis_kelamin || '-'"></td>
             <td class="border border-black px-2 py-1.5 align-top" x-text="r.sebab_kematian || r.alasan_pindah || r.alasan_datang || r.tempat_kelahiran || '-'"></td>
@@ -905,34 +584,18 @@
 (function () {
   'use strict';
 
-  function getStore() {
-    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
-  }
-
-  function getConfig() {
-    var store = getStore();
-    if (store && store.config && Object.keys(store.config).length > 0) return store.config;
-    return window.appConfigGlobal || {};
-  }
-
-  function genReqId(prefix) {
-    return (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.generateRequestId === 'function')
-      ? window.DIGARSARI_UTILS.generateRequestId(prefix)
-      : ((prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9));
-  }
+  var getStore = function () { return window.DIGARSARI_UTILS.getStore(); };
+  var getConfig = function () { return window.DIGARSARI_UTILS.getConfig(); };
 
   window.mutasiModule = function () {
     return {
       loading: false,
-      submitting: false,
       errorMsg: '',
       activeType: 'KELAHIRAN',
       records: [],
       rekap: { totals: { kelahiran: 0, kematian: 0, pindah: 0, datang: 0, totalMutasi: 0 }, monthly: [] },
       filters: { status: 'ALL', q: '' },
-      formModal: { open: false, data: {} },
-      detailModal: { open: false, item: null, revealedNik: '' },
-      lookup: { query: '', target: 'SUBJEK', loading: false, matches: [] },
+      detailModal: { open: false, item: null, revealedNik: '', revealedFields: {} },
       importModal: {
         open: false,
         running: false,
@@ -1133,9 +796,29 @@
         this.$watch('$store.app.selectedYear', function () {
           if (self.$store.app.activeView === 'mutasi') self.loadAllMutasiData();
         });
+        window.addEventListener('digarsari:mutasi-saved', function (ev) {
+          var savedType = ev && ev.detail && ev.detail.type;
+          if (savedType && savedType !== self.activeType) {
+            self.activeType = savedType;
+          }
+          self.loadAllMutasiData();
+        });
         if (this.$store.app.activeView === 'mutasi') {
           this.loadAllMutasiData();
         }
+      },
+
+      openCreateModal: function () {
+        window.dispatchEvent(new CustomEvent('digarsari:new-mutasi', {
+          detail: { type: this.activeType }
+        }));
+      },
+
+      openEditModal: function (item) {
+        if (!item) return;
+        window.dispatchEvent(new CustomEvent('digarsari:edit-mutasi', {
+          detail: { type: item.type || this.activeType, item: item }
+        }));
       },
 
       notifyToast: function (msg, type) {
@@ -1214,141 +897,17 @@
         }
       },
 
-      defaultFormData: function () {
-        var yr = String(this.$store.app.selectedYear || new Date().getFullYear());
-        var todayYmd = new Date().toISOString().slice(0, 10);
-        var defaultDate = todayYmd.indexOf(yr) === 0 ? todayYmd : (yr + '-01-02');
-        return {
-          id: '', expected_updated_at: '', type: this.activeType,
-          tgl_pencatatan: defaultDate, status_proses: 'DIPROSES', no_pengantar_desa: '',
-          nama_anak: '', jenis_kelamin: 'Laki-laki', tgl_lahir: '', pukul_lahir: '', tempat_kelahiran: '',
-          ayah_nama: '', ayah_nik: '', ayah_nik_masked: '', ibu_nama: '', ibu_nik: '', ibu_nik_masked: '',
-          nama_jenazah: '', nik: '', nik_masked: '', tgl_meninggal: '', tempat_meninggal: '', sebab_kematian: '', alamat_terakhir: '',
-          pemohon_nama: '', pemohon_nik: '', pemohon_nik_masked: '',
-          tgl_rencana_pindah: '', jumlah_pindah: 1, alamat_asal: '', dusun_asal: '', desa_tujuan: '', kec_tujuan: '', kab_tujuan: '', alasan_pindah: '',
-          tgl_kedatangan: '', jumlah_datang: 1, desa_asal: '', kec_asal: '', kab_asal: '', no_skp_asal: '', alamat_tujuan: '', dusun_tujuan: '',
-          pelapor_nama: '', pelapor_nik: '', pelapor_nik_masked: '', pelapor_hubungan: ''
-        };
-      },
-
-      openCreateModal: function () {
-        this.lookup = { query: '', target: 'SUBJEK', loading: false, matches: [] };
-        this.formModal.data = this.defaultFormData();
-        this.formModal.open = true;
-      },
-
-      openEditModal: function (item) {
-        this.lookup = { query: '', target: 'SUBJEK', loading: false, matches: [] };
-        var base = this.defaultFormData();
-        this.formModal.data = Object.assign(base, item, {
-          id: item.id || '',
-          expected_updated_at: item.updated_stamp || '',
-          type: item.type || this.activeType,
-          pemohon_nik: '', ayah_nik: '', ibu_nik: '', nik: '', pelapor_nik: ''
-        });
-        this.formModal.open = true;
-      },
-
-      searchPendudukMutasi: async function (targetRole) {
-        this.lookup.target = targetRole || 'SUBJEK';
-        var q = String(this.lookup.query || '').trim();
-        if (!q) return;
-        this.lookup.loading = true;
-        this.lookup.matches = [];
-        try {
-          var res = await window.callApi('keterangan:lookupPenduduk', { q: q }, { silent: true });
-          if (res && res.success && Array.isArray(res.matches)) {
-            this.lookup.matches = res.matches;
-            if (res.matches.length === 0) {
-              this.notifyToast('Data warga tidak ditemukan pada buku induk penduduk.', 'warning');
-            }
-          }
-        } catch (err) {
-          this.errorMsg = (err && err.message) || 'Gagal mencari data penduduk.';
-        } finally {
-          this.lookup.loading = false;
-        }
-      },
-
-      applyPendudukMutasi: function (m) {
-        if (!m) return;
-        var target = String(this.lookup.target || 'SUBJEK').toUpperCase();
-        var tmptLahirOnly = '';
-        if (m.ttl && m.ttl.indexOf(',') !== -1) {
-          tmptLahirOnly = String(m.ttl.split(',')[0] || '').trim();
-        }
-
-        if (target === 'AYAH') {
-          this.formModal.data.ayah_nama = m.nama_lengkap || '';
-          this.formModal.data.ayah_nik = m.nik_plain || '';
-          this.formModal.data.ayah_nik_masked = m.nik_masked || '';
-        } else if (target === 'IBU') {
-          this.formModal.data.ibu_nama = m.nama_lengkap || '';
-          this.formModal.data.ibu_nik = m.nik_plain || '';
-          this.formModal.data.ibu_nik_masked = m.nik_masked || '';
-        } else if (target === 'PELAPOR') {
-          this.formModal.data.pelapor_nama = m.nama_lengkap || '';
-          this.formModal.data.pelapor_nik = m.nik_plain || '';
-          this.formModal.data.pelapor_nik_masked = m.nik_masked || '';
-        } else {
-          if (this.activeType === 'KEMATIAN') {
-            this.formModal.data.nama_jenazah = m.nama_lengkap || '';
-            this.formModal.data.nik = m.nik_plain || '';
-            this.formModal.data.nik_masked = m.nik_masked || '';
-            this.formModal.data.jenis_kelamin = m.jenis_kelamin || 'Laki-laki';
-            this.formModal.data.alamat_terakhir = m.alamat || '';
-            if (tmptLahirOnly && !this.formModal.data.tempat_meninggal) {
-              this.formModal.data.tempat_meninggal = tmptLahirOnly;
-            }
-          } else {
-            this.formModal.data.pemohon_nama = m.nama_lengkap || '';
-            this.formModal.data.pemohon_nik = m.nik_plain || '';
-            this.formModal.data.pemohon_nik_masked = m.nik_masked || '';
-            this.formModal.data.jenis_kelamin = m.jenis_kelamin || 'Laki-laki';
-            if (this.activeType === 'PINDAH') {
-              this.formModal.data.alamat_asal = m.alamat || '';
-            } else if (this.activeType === 'DATANG') {
-              this.formModal.data.alamat_tujuan = m.alamat || '';
-            }
-          }
-        }
-
-        this.lookup.matches = [];
-        this.notifyToast('Data & NIK penduduk (' + m.nama_lengkap + ') berhasil diterapkan.', 'success');
-      },
-
-      submitMutasiForm: async function () {
-        this.submitting = true;
-        this.errorMsg = '';
-        try {
-          var payload = Object.assign({}, this.formModal.data, {
-            type: this.activeType,
-            request_id: genReqId('MUT')
-          });
-          var res = await window.callApi('mutasi:save', payload, { loadingText: 'Menyimpan catatan mutasi...' });
-          if (!res || !res.success) {
-            this.errorMsg = (res && res.message) || 'Gagal menyimpan catatan mutasi kependudukan.';
-            return;
-          }
-          this.formModal.open = false;
-          this.notifyToast(res.message || 'Catatan mutasi berhasil disimpan.', 'success');
-          await this.loadAllMutasiData();
-        } catch (err) {
-          this.errorMsg = (err && err.message) || 'Terjadi kesalahan saat menyimpan data.';
-        } finally {
-          this.submitting = false;
-        }
-      },
-
       openDetailModal: function (item) {
-        this.detailModal = { open: true, item: item, revealedNik: '' };
+        this.detailModal = { open: true, item: item, revealedNik: '', revealedFields: {} };
       },
 
-      requestRevealNik: async function (item) {
+      requestRevealNik: async function (item, explicitField) {
         if (!item || !item.id || !item.sheet_name) return;
-        var fieldName = item.sheet_name === 'KELAHIRAN'
-          ? (item.has_ayah_nik_enc ? 'AYAH_NIK' : 'IBU_NIK')
-          : (item.sheet_name === 'KEMATIAN' ? 'NIK' : 'PEMOHON_NIK');
+        var fieldName = explicitField || (
+          item.sheet_name === 'KELAHIRAN'
+            ? (item.has_ayah_nik_enc ? 'AYAH_NIK' : 'IBU_NIK')
+            : (item.sheet_name === 'KEMATIAN' ? 'NIK' : 'PEMOHON_NIK')
+        );
         try {
           var res = await window.callApi('privacy:revealIdentity', {
             table: item.sheet_name,
@@ -1357,7 +916,11 @@
             reason: 'Verifikasi pelayanan mutasi kependudukan'
           }, { silent: true });
           if (res && res.success && res.value) {
-            this.detailModal.revealedNik = res.value;
+            if (!this.detailModal.revealedFields) this.detailModal.revealedFields = {};
+            this.detailModal.revealedFields[fieldName] = res.value;
+            if (!explicitField || fieldName === 'NIK' || fieldName === 'PEMOHON_NIK' || (fieldName === 'AYAH_NIK' && !this.detailModal.revealedNik)) {
+              this.detailModal.revealedNik = res.value;
+            }
             this.notifyToast('NIK dibuka & dicatat pada log audit.', 'info');
           } else {
             this.errorMsg = (res && res.message) || 'Tidak dapat membuka NIK.';
@@ -1399,13 +962,17 @@
       },
 
       printRegisterF4: function () {
-        if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat(getConfig());
-        var wasDark = document.documentElement.classList.contains('dark');
-        if (wasDark) document.documentElement.classList.remove('dark');
         this.$nextTick(function () {
           setTimeout(function () {
-            window.print();
-            if (wasDark) document.documentElement.classList.add('dark');
+            if (typeof window.executeSafePrint === 'function') {
+              window.executeSafePrint('print-mode-mutasi-register');
+            } else {
+              if (typeof window.renderAllKopSurat === 'function') window.renderAllKopSurat(getConfig());
+              var wasDark = document.documentElement.classList.contains('dark');
+              if (wasDark) document.documentElement.classList.remove('dark');
+              window.print();
+              if (wasDark) document.documentElement.classList.add('dark');
+            }
           }, 80);
         });
       }

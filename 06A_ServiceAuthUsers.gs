@@ -39,10 +39,9 @@ function authenticateGoogleUser() {
     }
 
     var ss = getSpreadsheet(true);
-    var sheet = ss.getSheetByName('USERS');
-    if (!sheet) return enrichApiResponse({ success: false, message: 'Tabel USERS tidak ditemukan di database.' }, { includeRevision: false });
+    var data = getSheetValuesCached(ss, 'USERS');
+    if (!data || data.length === 0) return enrichApiResponse({ success: false, message: 'Tabel USERS tidak ditemukan di database.' }, { includeRevision: false });
 
-    var data = sheet.getDataRange().getValues();
     var actualHeaders = data[0] || getSchemaHeaders('USERS');
     var uCols = resolveSheetColumnMap0('USERS', actualHeaders);
 
@@ -55,8 +54,9 @@ function authenticateGoogleUser() {
         }
 
         try {
+          var sheet = ss.getSheetByName('USERS');
           var lastLoginCol1 = getColIndex1('USERS', 'LAST_LOGIN', actualHeaders);
-          if (lastLoginCol1 > 0) sheet.getRange(i + 1, lastLoginCol1).setValue(new Date());
+          if (sheet && lastLoginCol1 > 0) sheet.getRange(i + 1, lastLoginCol1).setValue(new Date());
           invalidateSheetCache('USERS');
         } catch (e) { }
 
@@ -95,10 +95,9 @@ function authenticateUserPass(username, password) {
     }
 
     var ss = getSpreadsheet(true);
-    var sheet = ss.getSheetByName('USERS');
-    if (!sheet) return enrichApiResponse({ success: false, message: 'Tabel USERS tidak ditemukan.' }, { includeRevision: false });
+    var data = getSheetValuesCached(ss, 'USERS');
+    if (!data || data.length === 0) return enrichApiResponse({ success: false, message: 'Tabel USERS tidak ditemukan.' }, { includeRevision: false });
 
-    var data = sheet.getDataRange().getValues();
     var actualHeaders = data[0] || getSchemaHeaders('USERS');
     var uCols = resolveSheetColumnMap0('USERS', actualHeaders);
 
@@ -114,12 +113,15 @@ function authenticateUserPass(username, password) {
           }
 
           try {
-            if (check.needsUpgrade) {
-              var passCol1 = getColIndex1('USERS', 'PASSWORD_HASH', actualHeaders);
-              if (passCol1 > 0) sheet.getRange(i + 1, passCol1).setValue(computeSaltedPasswordHash(password));
+            var sheet = ss.getSheetByName('USERS');
+            if (sheet) {
+              if (check.needsUpgrade) {
+                var passCol1 = getColIndex1('USERS', 'PASSWORD_HASH', actualHeaders);
+                if (passCol1 > 0) sheet.getRange(i + 1, passCol1).setValue(computeSaltedPasswordHash(password));
+              }
+              var lastLoginCol1 = getColIndex1('USERS', 'LAST_LOGIN', actualHeaders);
+              if (lastLoginCol1 > 0) sheet.getRange(i + 1, lastLoginCol1).setValue(new Date());
             }
-            var lastLoginCol1 = getColIndex1('USERS', 'LAST_LOGIN', actualHeaders);
-            if (lastLoginCol1 > 0) sheet.getRange(i + 1, lastLoginCol1).setValue(new Date());
             invalidateSheetCache('USERS');
           } catch (e) { }
 
@@ -370,7 +372,7 @@ function saveOrUpdateUserBackend(payload, currentUser, sessionToken) {
  */
 function saveSystemConfigBackend(payload, sessionToken) {
   try {
-    var actor = requireAuth(sessionToken, ['ADMIN', 'SEKDES', 'KADES']);
+    var actor = requireAuth(sessionToken, ['ADMIN']);
     var p = (payload && typeof payload === 'object') ? payload : {};
     var configMap = (p.config && typeof p.config === 'object') ? p.config : p;
 
@@ -447,15 +449,15 @@ function saveSystemConfigBackend(payload, sessionToken) {
  */
 function listAllTemplatesAdminBackend(payload, sessionToken) {
   try {
-    requireAuth(sessionToken, ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI']);
-    var ss = getSpreadsheet(false);
-    var sheet = ss.getSheetByName('TEMPLATE_SURAT');
-    if (!sheet) {
-      if (typeof ensureSheetsExist === 'function') ensureSheetsExist(ss);
-      sheet = ss.getSheetByName('TEMPLATE_SURAT');
+    requireAuth(sessionToken, ['ADMIN']);
+    var data = getSheetValuesCached(null, 'TEMPLATE_SURAT');
+    if (!data || data.length === 0) {
+      var ss = getSpreadsheet(false);
+      if (!ss.getSheetByName('TEMPLATE_SURAT') && typeof ensureSheetsExist === 'function') {
+        ensureSheetsExist(ss);
+      }
+      data = getSheetValuesCached(ss, 'TEMPLATE_SURAT', { bypassCache: true });
     }
-
-    var data = sheet ? sheet.getDataRange().getValues() : [];
     var headers = (data && data.length > 0) ? data[0] : getSchemaHeaders('TEMPLATE_SURAT');
     var cols = resolveSheetColumnMap0('TEMPLATE_SURAT', headers);
     var list = [];
@@ -501,7 +503,7 @@ function listAllTemplatesAdminBackend(payload, sessionToken) {
  */
 function saveTemplateKlasifikasiBackend(payload, sessionToken) {
   try {
-    var actor = requireAuth(sessionToken, ['ADMIN', 'SEKDES', 'KADES']);
+    var actor = requireAuth(sessionToken, ['ADMIN']);
     var p = (payload && typeof payload === 'object') ? payload : {};
 
     var kodeJenis = sanitizeSheetText(p.kode_jenis, 60).toUpperCase().replace(/\s+/g, '_');
@@ -558,7 +560,9 @@ function saveTemplateKlasifikasiBackend(payload, sessionToken) {
         STATUS_TEMPLATE: statusTpl,
         VERIFIKASI_REGULASI: sanitizeSheetText(p.verifikasi_regulasi || 'OPERASIONAL_DESA', 50),
         SCHEMA_FIELD_JSON: schemaJsonStr,
-        BODY_TEMPLATE_HTML: String(p.body_template_html || '').trim(),
+        BODY_TEMPLATE_HTML: (typeof sanitizeTemplateHtmlServer_ === 'function')
+          ? sanitizeTemplateHtmlServer_(p.body_template_html)
+          : String(p.body_template_html || '').trim(),
         UKURAN_KERTAS: sanitizeSheetText(p.ukuran_kertas || 'A4', 20).toUpperCase(),
         ORIENTASI: sanitizeSheetText(p.orientasi || 'PORTRAIT', 20).toUpperCase(),
         UPDATED_AT: now

@@ -70,15 +70,20 @@ function isFileReferencedInSheets_(ss, fileId) {
   if (!cleanId) return false;
 
   var dData = getSheetValuesCached(ss, 'DOKUMENTASI');
-  var dCols = resolveSheetColumnMap0('DOKUMENTASI', dData[0]);
-  for (var i = 1; i < dData.length; i++) {
-    if (String(dData[i][dCols.DAFTAR_FOTO_JSON] || '').indexOf(cleanId) !== -1) {
-      return true;
+  if (dData && dData.length >= 2) {
+    var dCols = resolveSheetColumnMap0('DOKUMENTASI', dData[0]);
+    for (var i = 1; i < dData.length; i++) {
+      if (String(dData[i][dCols.DAFTAR_FOTO_JSON] || '').indexOf(cleanId) !== -1) {
+        return true;
+      }
     }
   }
 
-  ['SURAT_MASUK', 'SURAT_KELUAR', 'BERITA_ACARA'].forEach(function (sName) {
+  var arsipSheets = ['SURAT_MASUK', 'SURAT_KELUAR', 'BERITA_ACARA'];
+  for (var s = 0; s < arsipSheets.length; s++) {
+    var sName = arsipSheets[s];
     var vals = getSheetValuesCached(ss, sName);
+    if (!vals || vals.length < 2) continue;
     var sCols = resolveSheetColumnMap0(sName, vals[0]);
     for (var r = 1; r < vals.length; r++) {
       if (
@@ -88,7 +93,7 @@ function isFileReferencedInSheets_(ss, fileId) {
         return true;
       }
     }
-  });
+  }
   return false;
 }
 

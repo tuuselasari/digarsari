@@ -15,10 +15,6 @@ function isValidDriveId(idStr) {
   return /^[a-zA-Z0-9_-]{10,120}$/.test(cleanId);
 }
 
-function isValidGoogleDriveId(idStr) {
-  return isValidDriveId(idStr);
-}
-
 /**
  * Mengambil atau membuat folder induk DIGARSARI_ARCHIVE secara aman.
  */

@@ -323,7 +323,7 @@
                 :class="$store.app.activeView === 'dashboard' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
           <span class="material-symbols-outlined text-[20px] shrink-0">dashboard</span>
-          <span class="sidebar-text truncate">Dashboard Utama</span>
+          <span class="sidebar-text truncate">Dashboard</span>
         </button>
 
         <button type="button"
@@ -332,8 +332,19 @@
                 :class="$store.app.activeView === 'input-arsip' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
           <span class="material-symbols-outlined text-[20px] shrink-0">post_add</span>
-          <span class="sidebar-text truncate">Input Data Arsip</span>
+          <span class="sidebar-text truncate">Input Data</span>
         </button>
+
+        <button type="button"
+                @click="$store.app.navTo('dokumentasi')"
+                :class="$store.app.activeView === 'dokumentasi' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+          <span class="material-symbols-outlined text-[20px] shrink-0">photo_library</span>
+          <span class="sidebar-text truncate">Dokumentasi</span>
+        </button>
+
+        <p class="sidebar-subtext px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Tata
+          Naskah &amp; Kegiatan</p>
 
         <button type="button"
                 @click="$store.app.navTo('buku-administrasi')"
@@ -342,9 +353,6 @@
           <span class="material-symbols-outlined text-[20px] shrink-0">menu_book</span>
           <span class="sidebar-text truncate">Buku Administrasi</span>
         </button>
-
-        <p class="sidebar-subtext px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Tata
-          Naskah &amp; Kegiatan</p>
 
         <button type="button"
                 @click="$store.app.navTo('regulasi')"
@@ -369,7 +377,7 @@
                 :class="$store.app.activeView === 'keterangan' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
           <span class="material-symbols-outlined text-[20px] shrink-0">description</span>
-          <span class="sidebar-text truncate">Surat Keterangan</span>
+          <span class="sidebar-text truncate">Keterangan</span>
         </button>
 
         <button type="button"
@@ -377,15 +385,7 @@
                 :class="$store.app.activeView === 'mutasi' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
           <span class="material-symbols-outlined text-[20px] shrink-0">transfer_within_a_station</span>
-          <span class="sidebar-text truncate">Mutasi Penduduk</span>
-        </button>
-
-        <button type="button"
-                @click="$store.app.navTo('dokumentasi')"
-                :class="$store.app.activeView === 'dokumentasi' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
-                class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span class="material-symbols-outlined text-[20px] shrink-0">photo_library</span>
-          <span class="sidebar-text truncate">Galeri Dokumentasi</span>
+          <span class="sidebar-text truncate">Kependudukan</span>
         </button>
 
         <p class="sidebar-subtext px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Sistem
@@ -403,9 +403,9 @@
                 x-show="$store.app.isAdmin"
                 @click="$store.app.navTo('users')"
                 :class="$store.app.activeView === 'users' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
-                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all">
-          <span class="material-symbols-outlined text-[20px]">manage_accounts</span>
-          <span class="sidebar-label truncate">Manajemen User</span>
+                class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition">
+          <span class="material-symbols-outlined text-[20px] shrink-0">manage_accounts</span>
+          <span class="sidebar-text truncate">Manajemen User</span>
         </button>
 
         <button type="button"
@@ -512,10 +512,11 @@
       </header>
 
       <!-- AREA KONTEN VIEW MODULAR -->
-      <main class="flex-1 p-4 sm:p-6 max-w-full overflow-x-hidden">
+      <main class="flex-1 p-4 sm:p-6 max-w-full overflow-x-clip">
         <div class="max-w-7xl mx-auto">
           <?!= include('fe.05_Dashboard'); ?>
           <?!= include('fe.06_Persuratan'); ?>
+          <?!= include('fe.06_Persuratan.js'); ?>
           <?!= include('fe.06B_BukuAdministrasi'); ?>
           <?!= include('fe.07_SuratTugas'); ?>
           <?!= include('fe.08_Dokumentasi'); ?>
@@ -534,45 +535,6 @@
   <?!= include('fe.13_ModalsHub') ?>
   <?!= include('fe.14_ModalsDomain') ?>
   <?!= include('fe.15_ExportPrint'); ?>
-  <script>
-    window.addEventListener('digarsari:app-store-ready', function () {
-      var store = (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
-      if (!store || store._tahap5SyncBound) return;
-      store._tahap5SyncBound = true;
-
-      // Single Source of Truth Katalog Kode Klasifikasi dari Backend (SchemaConfig.gs)
-      if (!Array.isArray(store.klasifikasiList)) store.klasifikasiList = [];
-      store.loadKlasifikasiCatalog = async function (force) {
-        if (!force && Array.isArray(store.klasifikasiList) && store.klasifikasiList.length > 0) {
-          return store.klasifikasiList;
-        }
-        if (typeof window.callApi !== 'function') return store.klasifikasiList;
-        try {
-          var res = await window.callApi('klasifikasi:list', {}, { silent: true });
-          if (res && res.success && Array.isArray(res.items)) {
-            store.klasifikasiList = res.items;
-            if (res.kodeDesa && store.config && !store.config.KODE_DESA) {
-              store.config.KODE_DESA = res.kodeDesa;
-            }
-          }
-        } catch (e) { }
-        return store.klasifikasiList;
-      };
-      store.loadKlasifikasiCatalog(false);
-
-      var origRefresh = typeof store.refreshAllData === 'function' ? store.refreshAllData.bind(store) : null;
-      if (origRefresh) {
-        store.refreshAllData = async function (force) {
-          var res = await origRefresh(force);
-          if (force) store.loadKlasifikasiCatalog(true);
-          try {
-            window.dispatchEvent(new CustomEvent('digarsari:data-refreshed', { detail: { force: Boolean(force) } }));
-          } catch (e) { }
-          return res;
-        };
-      }
-    });
-  </script>
 
   <!-- Alpine.js memulai store yang didaftarkan oleh alpineUtils.html -->
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>

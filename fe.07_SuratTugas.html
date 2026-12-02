@@ -8,152 +8,195 @@
          x-data="suratTugasModule()"
          class="view-panel space-y-5">
 
-  <!-- Navigasi Sub-Tab Modul Surat Tugas -->
-  <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+  <!-- Navigasi Sub-Tab Modul Surat Tugas: Rekap | Buat/Edit | Dokumen | Data Pelaksana -->
+  <div class="sticky top-[72px] z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
     <div class="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-      <button type="button"
-              @click="subTab = 'DOKUMEN'"
-              :class="subTab === 'DOKUMEN' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
-              class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
-        <span class="material-symbols-outlined text-[16px]">description</span> Dokumen SPD (4 Hal. F4)
-      </button>
       <button type="button"
               @click="subTab = 'REKAP'"
               :class="subTab === 'REKAP' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
               class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
-        <span class="material-symbols-outlined text-[16px]">table_chart</span> Rekap Pelaksana Tugas
+        <span class="material-symbols-outlined text-[16px]">table_chart</span> Rekap
       </button>
       <button type="button"
               x-show="$store.app.canMutate"
               @click="resetFormTugas(); subTab = 'FORM'"
               :class="subTab === 'FORM' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
               class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
-        <span class="material-symbols-outlined text-[16px]">add_circle</span> Buat / Edit SPD
+        <span class="material-symbols-outlined text-[16px]">add_circle</span> Buat / Edit
+      </button>
+      <button type="button"
+              @click="subTab = 'DOKUMEN'"
+              :class="subTab === 'DOKUMEN' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+              class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">description</span> Dokumen
       </button>
       <button type="button"
               @click="subTab = 'PELAKSANA'"
               :class="subTab === 'PELAKSANA' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
               class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
-        <span class="material-symbols-outlined text-[16px]">groups</span> Master Pelaksana
+        <span class="material-symbols-outlined text-[16px]">groups</span> Data Pelaksana
       </button>
     </div>
 
-    <div class="relative w-full sm:w-64" x-show="subTab === 'REKAP'">
-      <span class="material-symbols-outlined text-slate-400 text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
-      <input type="text"
-             x-model="searchTugas"
-             placeholder="Cari nomor SPT / nama..."
-             class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs">
+    <div class="flex items-center gap-2">
+      <button type="button" @click="$store.app.refreshAllData(true)"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">refresh</span> Muat Ulang
+      </button>
+      <button type="button"
+              x-show="$store.app.canMutate"
+              @click="resetFormTugas(); subTab = 'FORM'"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">add</span> Buat SPT / SPD
+      </button>
     </div>
   </div>
 
-  <!-- SUB-TAB 1: DAFTAR SPT / SPD + FILTER DAN CETAK REKAP -->
-  <div id="tugas-subpanel-rekap" x-show="subTab === 'REKAP'" class="space-y-4">
-    <div class="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center gap-2">
-      <select x-model="filterBulanRekap" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs">
-        <option value="ALL">Semua Bulan</option>
-        <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
-        <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
-        <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
-        <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
-      </select>
-      <input type="date" x-model="filterTanggalMulai" title="Tanggal Mulai" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs">
-      <span class="text-xs text-slate-400">s.d.</span>
-      <input type="date" x-model="filterTanggalAkhir" title="Tanggal Akhir" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs">
-      <button type="button" @click="resetRekapFilter()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Reset Filter</button>
-      <div class="flex-1"></div>
-      <span class="text-xs font-semibold text-slate-500" x-text="filteredTugas.length + ' dokumen'"></span>
-      <button type="button" @click="printRekapTugas()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-        <span class="material-symbols-outlined text-[16px]">print</span> Cetak Rekap SPD
-      </button>
+  <!-- SUB-TAB 1: REKAP DATA SPT / SPD (GAYA KETERANGAN/KEPENDUDUKAN) -->
+  <div id="tugas-subpanel-rekap" x-show="subTab === 'REKAP'" class="space-y-4 no-print">
+    <!-- Kartu Ringkasan -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total SPT / SPD (<span x-text="$store.app.selectedYear"></span>)</p>
+        <p class="text-2xl font-bold text-slate-800 dark:text-white mt-1" x-text="rekapStats.totalSpt"></p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <p class="text-xs font-medium text-indigo-600 dark:text-indigo-400">Perjalanan Dinas Bulan Ini</p>
+        <p class="text-2xl font-bold text-indigo-700 dark:text-indigo-300 mt-1" x-text="rekapStats.bulanIni"></p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <p class="text-xs font-medium text-emerald-600 dark:text-emerald-400">Total Penugasan Pelaksana (Hasil Filter)</p>
+        <p class="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1" x-text="rekapStats.totalPersonil"></p>
+      </div>
     </div>
 
-    <!-- Lembar Rekap SPD siap cetak (F4 Portrait) -->
-    <div class="rekap-print-sheet print-f4-page bg-white text-black mx-auto space-y-4"
-         style="font-family:Arial,sans-serif;font-size:10pt;padding:0.4in 0.5in;box-sizing:border-box;max-width:215.9mm;">
-      <div class="kop-surat-placeholder"></div>
-      <div class="text-center py-1">
-        <div class="font-bold underline uppercase" style="font-size:11.5pt;">DAFTAR REKAPITULASI PELAKSANA PERJALANAN DINAS (SPD)</div>
-        <div class="font-bold uppercase mt-1" style="font-size:10.5pt;" x-text="rekapPeriodLabel"></div>
+    <!-- Panel Filter & Pencarian -->
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-3">
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Bulan</label>
+          <select x-model="filterBulanRekap"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs">
+            <option value="ALL">Semua Bulan</option>
+            <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
+            <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
+            <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
+            <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+          </select>
+        </div>
+        <div class="md:col-span-4">
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Rentang Tanggal</label>
+          <div class="flex items-center gap-1.5">
+            <input type="date" x-model="filterTanggalMulai" title="Tanggal Mulai"
+                   class="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs">
+            <span class="text-xs text-slate-400">s.d.</span>
+            <input type="date" x-model="filterTanggalAkhir" title="Tanggal Akhir"
+                   class="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs">
+          </div>
+        </div>
+        <div class="md:col-span-4">
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Pencarian Cepat</label>
+          <div class="relative">
+            <span class="material-symbols-outlined text-slate-400 text-[18px] absolute left-3 top-1/2 -translate-y-1/2">search</span>
+            <input type="text"
+                   x-model="searchTugas"
+                   placeholder="Cari nomor SPT, pelaksana, maksud, tujuan..."
+                   class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs">
+          </div>
+        </div>
+        <div class="md:col-span-1 flex justify-end">
+          <button type="button" @click="resetRekapFilter()"
+                  class="w-full px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
+            Reset
+          </button>
+        </div>
       </div>
-      <table class="w-full border-collapse border border-black text-black"
-             style="font-family:Arial,sans-serif;font-size:9pt;table-layout:fixed;">
-        <colgroup>
-          <col style="width:5%;">
-          <col style="width:12%;">
-          <col style="width:24%;">
-          <col style="width:27%;">
-          <col style="width:18%;">
-          <col style="width:14%;">
-        </colgroup>
-        <thead>
-          <tr class="text-center font-bold" style="font-size:8.5pt;">
-            <th class="border border-black p-1.5">NO.</th>
-            <th class="border border-black p-1.5">TANGGAL</th>
-            <th class="border border-black p-1.5">MAKSUD / KEGIATAN</th>
-            <th class="border border-black p-1.5">RINCIAN PELAKSANAAN</th>
-            <th class="border border-black p-1.5">PELAKSANA TUGAS</th>
-            <th class="border border-black p-1.5">TANDA TANGAN</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-if="rekapTugasRows.length === 0">
-            <tr>
-              <td colspan="6" class="border border-black p-6 text-center">Tidak ada data perjalanan dinas untuk periode ini.</td>
+    </div>
+
+    <!-- Tabel Data Rekap Pelaksana Tugas (Tanpa Lembar Cetak; Cetak Rekap Ada di Buku Administrasi) -->
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 dark:text-white">Daftar Surat Perintah Tugas (SPT) &amp; SPD</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" x-text="rekapPeriodLabel + ' • ' + filteredTugas.length + ' dokumen'"></p>
+        </div>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">
+          Catatan: Cetak buku rekap pelaksana tersedia di menu <strong>Buku Administrasi</strong>.
+        </span>
+      </div>
+
+      <div class="sticky-table-wrap">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <th class="px-3 py-2.5 font-bold w-12 text-center">NO.</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">TANGGAL</th>
+              <th class="px-3 py-2.5 font-bold">NOMOR SPT &amp; TUJUAN</th>
+              <th class="px-3 py-2.5 font-bold">MAKSUD KEGIATAN</th>
+              <th class="px-3 py-2.5 font-bold">PELAKSANA &amp; PENGIKUT</th>
+              <th class="px-3 py-2.5 font-bold text-right">AKSI</th>
             </tr>
-          </template>
-          <template x-for="row in rekapTugasRows" :key="row.item.id + '-' + row.person.nama + '-' + row.no">
-            <tr style="font-size:8.8pt;">
-              <template x-if="row.first">
-                <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-center align-top"
-                    x-text="row.item.no_urut || row.no"></td>
-              </template>
-              <template x-if="row.first">
-                <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-center align-top whitespace-nowrap"
-                    x-text="row.dateRange"></td>
-              </template>
-              <template x-if="row.first">
-                <td :rowspan="row.rowSpan" class="border border-black p-1.5 align-top"
-                    x-text="row.item.maksud_tugas || '-'"></td>
-              </template>
-              <template x-if="row.first">
-                <td :rowspan="row.rowSpan" class="border border-black p-1.5 align-top" x-text="row.details"></td>
-              </template>
-              <td class="border border-black p-1.5 align-middle">
-                <div class="font-bold" x-text="row.person.nama"></div>
-                <div class="text-slate-700" style="font-size:7.8pt;" x-text="row.person.jabatan"></div>
-              </td>
-              <td class="border border-black p-1.5 align-middle text-center"
-                  style="height:34px;font-size:8pt;color:#475569;" x-text="row.no + '.'"></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-      <div class="mt-4" style="page-break-inside:avoid;break-inside:avoid;">
-        <table class="w-full border-collapse" style="font-size:10pt;table-layout:fixed;">
-          <tr>
-            <td style="width:52%;vertical-align:top;text-align:center;padding:0 10px;">
-              <div style="line-height:1.3;">
-                <div style="height:1.3em;"></div>
-                <p>Mengetahui,</p>
-                <p>Kepala Desa Selasari</p>
-                <div style="height:1.5cm;"></div>
-                <p class="font-bold underline" x-text="$store.app.config.NAMA_KADES || 'UDIN TUGASWARA, A.Md.'"></p>
-              </div>
-            </td>
-            <td style="width:48%;vertical-align:top;text-align:center;padding:0 10px;">
-              <div style="line-height:1.3;">
-                <p>Selasari, <span x-text="window.DIGARSARI_UTILS.formatDateIndoLong(tanggalTtdRekap)"></span></p>
-                <p>Pelaksana Kegiatan,</p>
-                <div style="height:1.5cm;"></div>
-                <p class="font-bold underline" x-text="$store.app.config.NAMA_KAUR_TUU || 'ATIP RUSMAYADI'"></p>
-              </div>
-            </td>
-          </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-if="filteredTugas.length === 0">
+              <tr>
+                <td colspan="6" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">
+                  Tidak ada data perjalanan dinas untuk periode atau kata kunci ini.
+                </td>
+              </tr>
+            </template>
+            <template x-for="(item, idx) in filteredTugas" :key="item.id || idx">
+              <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                <td class="px-3 py-3 text-center font-semibold text-slate-600 dark:text-slate-300 align-top" x-text="item.no_urut || (idx + 1)"></td>
+                <td class="px-3 py-3 align-top whitespace-nowrap">
+                  <div class="font-semibold text-slate-800 dark:text-slate-100" x-text="formatTanggalIndoBersih(item.tgl_berangkat)"></div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400" x-show="isMultiDayTugas(item)" x-text="'s.d. ' + formatTanggalIndoBersih(item.tgl_kembali)"></div>
+                </td>
+                <td class="px-3 py-3 align-top">
+                  <div class="font-mono font-bold text-indigo-700 dark:text-indigo-300" x-text="item.nomor_spt || '-'"></div>
+                  <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5" x-text="'Tujuan: ' + (item.tempat_tujuan || '-')"></div>
+                  <div class="text-[11px] text-slate-400" x-text="formatWaktuSpt(item.waktu_kegiatan)"></div>
+                </td>
+                <td class="px-3 py-3 align-top max-w-xs">
+                  <div class="text-slate-700 dark:text-slate-200 line-clamp-2" x-text="item.maksud_tugas || '-'"></div>
+                </td>
+                <td class="px-3 py-3 align-top">
+                  <div class="font-semibold text-slate-800 dark:text-slate-100" x-text="item.pelaksana_utama || '-'"></div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400" x-show="item.pelaksana_jabatan" x-text="item.pelaksana_jabatan"></div>
+                  <template x-if="Array.isArray(item.pengikut) && item.pengikut.length > 0">
+                    <div class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
+                         x-text="'+ ' + item.pengikut.length + ' pengikut'"></div>
+                  </template>
+                </td>
+                <td class="px-3 py-3 align-top text-right whitespace-nowrap">
+                  <div class="inline-flex flex-wrap justify-end gap-1.5">
+                    <button type="button" @click="openTugasDocument(item, false)" title="Buka di Tab Dokumen"
+                            class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                      <span class="material-symbols-outlined text-[15px]">description</span> Dokumen
+                    </button>
+                    <button type="button" @click="openTugasDocument(item, true)" title="Cetak SPT / SPD (4 Hal. F4)"
+                            class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold inline-flex items-center gap-1 cursor-pointer">
+                      <span class="material-symbols-outlined text-[15px]">print</span> Cetak SPD
+                    </button>
+                    <button type="button" @click="$store.app.openDocumentHub('TUGAS', item.id)" title="Hub Dokumen"
+                            class="px-2 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-900/30 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 font-semibold cursor-pointer">
+                      <span class="material-symbols-outlined text-[15px]">hub</span>
+                    </button>
+                    <button type="button" x-show="$store.app.isOwnerOrPrivileged(item.pengunggah)" @click="editTugas(item)" title="Edit SPT / SPD"
+                            class="px-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 font-semibold cursor-pointer">
+                      <span class="material-symbols-outlined text-[15px]">edit</span>
+                    </button>
+                    <button type="button" x-show="$store.app.isOwnerOrPrivileged(item.pengunggah)" @click="deleteTugas(item)" title="Hapus SPT / SPD"
+                            class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-semibold cursor-pointer">
+                      <span class="material-symbols-outlined text-[15px]">delete</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
         </table>
       </div>
-      <div class="doc-sheet-footer mt-3 pt-2 border-t border-slate-300 flex justify-between text-slate-500"
-           style="font-size:8pt;"><span>Dokumen ini dicetak dari DIGARSARI</span></div>
     </div>
   </div>
 
@@ -478,7 +521,7 @@
                     <tr>
                       <td style="padding: 2px 0; vertical-align: top;">Waktu</td>
                       <td style="padding: 2px 0; vertical-align: top;">:</td>
-                      <td style="padding: 2px 0; vertical-align: top;" x-text="activeTugasRecord.waktu_kegiatan || '08.00 WIB s.d selesai'"></td>
+                      <td style="padding: 2px 0; vertical-align: top;" x-text="formatWaktuSpt(activeTugasRecord.waktu_kegiatan)"></td>
                     </tr>
                     <tr>
                       <td style="padding: 2px 0; vertical-align: top;">Tempat Tujuan</td>
@@ -1203,18 +1246,7 @@
           store.loadKlasifikasiCatalog().then(function (items) {
             if (Array.isArray(items)) self.localKlasifikasiList = items;
           });
-          return;
         }
-        if (typeof window.callApi !== 'function') return;
-        window.callApi('klasifikasi:list', { includeInactive: false }, { silent: true })
-          .then(function (res) {
-            if (res && res.success) {
-              var items = Array.isArray(res.items) ? res.items : (Array.isArray(res.rows) ? res.rows : []);
-              self.localKlasifikasiList = items;
-              if (store) store.klasifikasiCatalog = items;
-            }
-          })
-          .catch(function () {});
       },
 
       get filteredTugas() {
@@ -1601,6 +1633,54 @@
         var diff = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
         var terbilang = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh'];
         return diff + ' (' + (terbilang[diff] || diff) + ') Hari';
+      },
+
+      get rekapStats() {
+        var list = this.filteredTugas || [];
+        var store = this.$store && this.$store.app;
+        var allList = (store && Array.isArray(store.tugasList)) ? store.tugasList : [];
+        var yr = String((store && store.selectedYear) || new Date().getFullYear());
+        var nowMo = ('0' + (new Date().getMonth() + 1)).slice(-2);
+        var yearPrefix = yr + '-' + nowMo;
+        var bulanIni = 0;
+        var totalYear = 0;
+        for (var i = 0; i < allList.length; i++) {
+          var iso = this.normalizeDateIsoTugas(allList[i].tgl_berangkat || allList[i].tgl_spt);
+          if (!iso || iso.slice(0, 4) === yr) totalYear += 1;
+          if (iso && iso.slice(0, 7) === yearPrefix) bulanIni += 1;
+        }
+        var totalPersonil = 0;
+        for (var j = 0; j < list.length; j++) {
+          totalPersonil += 1 + (Array.isArray(list[j].pengikut) ? list[j].pengikut.length : 0);
+        }
+        return { totalSpt: totalYear, bulanIni: bulanIni, totalPersonil: totalPersonil };
+      },
+
+      openTugasDocument: function (item, autoPrint) {
+        if (!item || !item.id) return;
+        this.activeTugasId = String(item.id);
+        this.activePrintDoc = 'ALL';
+        this.subTab = 'DOKUMEN';
+        var self = this;
+        if (autoPrint) {
+          setTimeout(function () {
+            if (typeof self.printTugas4Halaman === 'function') self.printTugas4Halaman('ALL');
+            else if (window.executeSafePrint) window.executeSafePrint('print-mode-tugas-doc');
+            else window.print();
+          }, 120);
+        }
+      },
+
+      formatWaktuSpt: function (rawWaktu) {
+        var clean = String(rawWaktu || '').trim();
+        if (!clean) return 'Pukul 08.00 WIB s.d. selesai';
+        if (!/^pukul\b/i.test(clean)) {
+          clean = 'Pukul ' + clean;
+        }
+        if (!/wib\s*s\.?d\.?\s*selesai/i.test(clean)) {
+          clean = clean + ' WIB s.d. selesai';
+        }
+        return clean;
       },
 
       extractKodeNoSpt: function (nomor) {

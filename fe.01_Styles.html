@@ -227,6 +227,43 @@
     color: #000000 !important;
   }
 
+  /* BUKU ADMINISTRASI DI LAYAR MENGIKUTI TEMA APLIKASI (LIGHT/DARK) */
+  html.dark .buku-theme-sheet .kop-surat-block,
+  html.dark .buku-theme-sheet .kop-surat-block * {
+    color: #e2e8f0 !important;
+    border-color: #475569 !important;
+  }
+
+  html.dark .buku-theme-sheet table.buku-table,
+  html.dark .buku-theme-sheet table.buku-table th,
+  html.dark .buku-theme-sheet table.buku-table td {
+    border-color: #334155 !important;
+  }
+
+  html.dark .buku-theme-sheet table.buku-table thead tr {
+    background-color: rgba(30, 41, 59, 0.85) !important;
+  }
+
+  /* STICKY HEADER TABEL DATA DI SEMUA MENU */
+  .sticky-table-wrap {
+    max-height: calc(100vh - 240px);
+    min-height: 200px;
+    overflow: auto;
+  }
+
+  .sticky-table-wrap table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: #f8fafc;
+    box-shadow: inset 0 -1px 0 #e2e8f0;
+  }
+
+  html.dark .sticky-table-wrap table thead th {
+    background-color: #1e293b;
+    box-shadow: inset 0 -1px 0 #334155;
+  }
+
   /* ========================================================================= */
   /* 4. ATURAN CETAK STANDAR KERTAS F4 (215.9mm x 330.2mm)                     */
   /* ========================================================================= */
@@ -317,7 +354,10 @@
 
     /* ORIENTASI HALAMAN BERDASARKAN MODE CETAK AKTIF */
     body.print-mode-agenda,
-    body.print-mode-buku-ekspedisi {
+    body.print-mode-buku-ekspedisi,
+    body.print-mode-keterangan-register,
+    body.print-mode-mutasi-register,
+    body.print-mode-regulasi-register {
       page: landscape_f4;
     }
 
@@ -329,6 +369,7 @@
     body.print-mode-rekap-tugas,
     body.print-mode-spd-rekap-tugas,
     body.print-mode-buku-rekap-tugas,
+    body.print-mode-regulasi-portrait,
     body.print-mode-disposisi,
     body.print-mode-keterangan-single {
       page: portrait_f4;
@@ -480,7 +521,8 @@
     }
 
     /* LEMBAR TABEL MULTI-HALAMAN (BUKU AGENDA, EKSPEDISI, BA, REKAP TUGAS) */
-    .print-f4-page:not(.spd-sheet-page):not(.pengantar-sheet-page):not(.disposisi-sheet-page) {
+    .print-f4-page:not(.spd-sheet-page):not(.pengantar-sheet-page):not(.disposisi-sheet-page),
+    .buku-theme-sheet {
       display: block !important;
       width: 100% !important;
       min-width: 0 !important;
@@ -490,9 +532,28 @@
       padding: 0 !important;
       margin: 0 !important;
       background: #ffffff !important;
+      color: #000000 !important;
       box-shadow: none !important;
       border: none !important;
       border-radius: 0 !important;
+      overflow: visible !important;
+    }
+
+    .buku-theme-sheet *,
+    .buku-theme-sheet table.buku-table,
+    .buku-theme-sheet table.buku-table th,
+    .buku-theme-sheet table.buku-table td {
+      color: #000000 !important;
+      border-color: #000000 !important;
+    }
+
+    .buku-theme-sheet table.buku-table thead tr {
+      background-color: #ffffff !important;
+    }
+
+    .sticky-table-wrap {
+      max-height: none !important;
+      min-height: 0 !important;
       overflow: visible !important;
     }
 

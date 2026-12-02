@@ -17,7 +17,8 @@ var GATEWAY_POLICY_ = {
     'auth:login': true,
     'auth:restore': true,
     'auth:logout': true,
-    'klasifikasi:list': true
+    'klasifikasi:list': true,
+    'regulasi:list': true
   },
 
   ROLE_GUARDS: {
@@ -34,7 +35,6 @@ var GATEWAY_POLICY_ = {
     'penduduk:importBatch': ['ADMIN'],
     'privacy:revealIdentity': ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI'],
 
-    'regulasi:list': ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI'],
     'regulasi:save': ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI'],
     'regulasi:status': ['ADMIN', 'SEKDES', 'KADES'],
     'regulasi:status:BERLAKU': ['ADMIN', 'SEKDES', 'KADES'],
@@ -81,6 +81,7 @@ function testHtmlIncludes() {
     'fe.03B_DomainControllers',
     'fe.05_Dashboard',
     'fe.06_Persuratan',
+    'fe.06_Persuratan.js',
     'fe.06B_BukuAdministrasi',
     'fe.07_SuratTugas',
     'fe.08_Dokumentasi',

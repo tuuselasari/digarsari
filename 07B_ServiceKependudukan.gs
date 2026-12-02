@@ -61,28 +61,6 @@ function buildNomorRegisterMutasi_(prefix, tahunStr, noUrut3) {
 }
 
 /**
- * Helper lokal format tanggal Indonesia jika formatTanggalIndoKeterangan_ tidak tersedia.
- * @param {string} ymdStr
- * @returns {string}
- */
-function formatTanggalIndoMutasi_(ymdStr) {
-  if (typeof formatTanggalIndoKeterangan_ === 'function') {
-    return formatTanggalIndoKeterangan_(ymdStr);
-  }
-  var clean = (typeof formatDateYMD === 'function') ? formatDateYMD(ymdStr) : String(ymdStr || '').trim();
-  if (!clean) return '';
-  var parts = clean.split('-');
-  if (parts.length !== 3) return clean;
-  var bulanNama = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-  ];
-  var mo = parseInt(parts[1], 10);
-  var namaBulan = (mo >= 1 && mo <= 12) ? bulanNama[mo - 1] : parts[1];
-  return parseInt(parts[2], 10) + ' ' + namaBulan + ' ' + parseInt(parts[0], 10);
-}
-
-/**
  * Mengonversi baris mutasi kependudukan menjadi objek standar untuk UI & cetak.
  * @param {string} mutasiType
  * @param {Array} row
@@ -106,7 +84,7 @@ function mapMutasiRecord_(mutasiType, row, rowIndex, cols) {
     no_urut: cleanDisplayCellText_(row[m.NO_URUT], ('000' + rowIndex).slice(-3)),
     no_register: cleanDisplayCellText_(row[m.NO_REGISTER], '-'),
     tgl_pencatatan: tglCatatYmd,
-    tgl_pencatatan_indo: formatTanggalIndoMutasi_(tglCatatYmd),
+    tgl_pencatatan_indo: formatTanggalIndo(tglCatatYmd),
     no_pengantar_desa: cleanDisplayCellText_(row[m.NO_PENGANTAR_DESA], ''),
     dokumen_pendukung: cleanDisplayCellText_(row[m.DOKUMEN_PENDUKUNG], ''),
     status_proses: String(row[m.STATUS_PROSES] || 'DIPROSES').trim().toUpperCase(),
@@ -132,7 +110,7 @@ function mapMutasiRecord_(mutasiType, row, rowIndex, cols) {
       tempat_dilahirkan: cleanDisplayCellText_(row[m.TEMPAT_DILAHIRKAN], ''),
       tempat_kelahiran: cleanDisplayCellText_(row[m.TEMPAT_KELAHIRAN], ''),
       tgl_lahir: tglLahirYmd,
-      tgl_lahir_indo: formatTanggalIndoMutasi_(tglLahirYmd),
+      tgl_lahir_indo: formatTanggalIndo(tglLahirYmd),
       pukul_lahir: cleanDisplayCellText_(row[m.PUKUL_LAHIR], ''),
       jenis_kelahiran: cleanDisplayCellText_(row[m.JENIS_KELAHIRAN], 'Tunggal'),
       kelahiran_ke: cleanDisplayCellText_(row[m.KELAHIRAN_KE], '1'),
@@ -174,7 +152,7 @@ function mapMutasiRecord_(mutasiType, row, rowIndex, cols) {
       dusun: cleanDisplayCellText_(row[m.DUSUN], ''),
       alamat_terakhir: cleanDisplayCellText_(row[m.ALAMAT_TERAKHIR], ''),
       tgl_meninggal: tglMatiYmd,
-      tgl_meninggal_indo: formatTanggalIndoMutasi_(tglMatiYmd),
+      tgl_meninggal_indo: formatTanggalIndo(tglMatiYmd),
       pukul_meninggal: cleanDisplayCellText_(row[m.PUKUL_MENINGGAL], ''),
       tempat_meninggal: cleanDisplayCellText_(row[m.TEMPAT_MENINGGAL], ''),
       sebab_kematian: cleanDisplayCellText_(row[m.SEBAB_KEMATIAN], ''),
@@ -193,7 +171,7 @@ function mapMutasiRecord_(mutasiType, row, rowIndex, cols) {
     return Object.assign(base, {
       penduduk_id: String(row[m.PENDUDUK_ID] || '').trim(),
       tgl_rencana_pindah: tglRencanaPindahYmd,
-      tgl_rencana_pindah_indo: formatTanggalIndoMutasi_(tglRencanaPindahYmd),
+      tgl_rencana_pindah_indo: formatTanggalIndo(tglRencanaPindahYmd),
       subjek_nama: cleanDisplayCellText_(row[m.PEMOHON_NAMA], '-'),
       pemohon_nama: cleanDisplayCellText_(row[m.PEMOHON_NAMA], '-'),
       pemohon_nik_masked: String(row[m.PEMOHON_NIK_MASKED] || '').trim(),
@@ -223,7 +201,7 @@ function mapMutasiRecord_(mutasiType, row, rowIndex, cols) {
   if (!Array.isArray(anggotaDatangArr)) anggotaDatangArr = [];
   return Object.assign(base, {
     tgl_kedatangan: tglDatangYmd,
-    tgl_kedatangan_indo: formatTanggalIndoMutasi_(tglDatangYmd),
+    tgl_kedatangan_indo: formatTanggalIndo(tglDatangYmd),
     subjek_nama: cleanDisplayCellText_(row[m.PEMOHON_NAMA], '-'),
     pemohon_nama: cleanDisplayCellText_(row[m.PEMOHON_NAMA], '-'),
     pemohon_nik_masked: String(row[m.PEMOHON_NIK_MASKED] || '').trim(),
@@ -1037,8 +1015,8 @@ function importPendudukBatchBackend(payload, sessionToken) {
         }
         if (!sheet) {
           sheet = ss.insertSheet('PENDUDUK');
-          var defHeaders = (typeof DIGARSARI_SCHEMA !== 'undefined' && DIGARSARI_SCHEMA.PENDUDUK && DIGARSARI_SCHEMA.PENDUDUK.headers)
-            ? DIGARSARI_SCHEMA.PENDUDUK.headers
+          var defHeaders = (typeof DIGARSARI_SHEET_SCHEMA !== 'undefined' && DIGARSARI_SHEET_SCHEMA.PENDUDUK && DIGARSARI_SHEET_SCHEMA.PENDUDUK.headers)
+            ? DIGARSARI_SHEET_SCHEMA.PENDUDUK.headers
             : ['ID', 'NIK_ENC', 'NIK_HMAC', 'NIK_MASKED', 'NO_KK_MASKED', 'NO_KK_ENC', 'NAMA_LENGKAP', 'NAMA_PANGGILAN', 'JENIS_KELAMIN', 'TEMPAT_LAHIR', 'TGL_LAHIR', 'AGAMA', 'STATUS_PERKAWINAN', 'PEKERJAAN', 'PENDIDIKAN', 'DAPAT_MEMBACA_HURUF', 'KEWARGANEGARAAN', 'SHDK', 'ALAMAT', 'RT', 'RW', 'DUSUN', 'STATUS_PENDUDUK', 'SUMBER_DATA', 'KET', 'CREATED_AT', 'UPDATED_AT'];
           sheet.getRange(1, 1, 1, defHeaders.length).setValues([defHeaders]);
         }
@@ -1213,10 +1191,13 @@ function importPendudukBatchBackend(payload, sessionToken) {
       }
 
       if (typeof invalidateSheetCache === 'function') invalidateSheetCache('PENDUDUK');
-      if (typeof bumpDbRevision === 'function') {
-        bumpDbRevision();
+      if (typeof bumpDatabaseRevision === 'function') {
+        bumpDatabaseRevision();
       } else {
-        PropertiesService.getScriptProperties().setProperty('DIGARSARI_DB_REVISION', String(Date.now()));
+        var revPropKey = (typeof DIGARSARI_CONFIG !== 'undefined' && DIGARSARI_CONFIG.PROP_DB_REV)
+          ? DIGARSARI_CONFIG.PROP_DB_REV
+          : 'DIGARSARI_DB_LAST_UPDATED';
+        PropertiesService.getScriptProperties().setProperty(revPropKey, String(Date.now()));
       }
 
       if (p.isLastBatch) {

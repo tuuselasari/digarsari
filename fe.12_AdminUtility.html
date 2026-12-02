@@ -890,46 +890,10 @@
     lokasi_usaha: 'Dusun Cikawung RT 001 RW 012, Desa Selasari'
   };
 
-  function getStore() {
-    return (window.Alpine && typeof window.Alpine.store === 'function') ? window.Alpine.store('app') : null;
-  }
-
-  function getConfig() {
-    var store = getStore();
-    if (store && store.config && Object.keys(store.config).length > 0) return store.config;
-    return window.appConfigGlobal || {};
-  }
-
-  function genReqId(prefix) {
-    return (window.DIGARSARI_UTILS && typeof window.DIGARSARI_UTILS.generateRequestId === 'function')
-      ? window.DIGARSARI_UTILS.generateRequestId(prefix)
-      : ((prefix || 'REQ') + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9));
-  }
-
-  function normalizeSchemaFields(rawSchema) {
-    var parsed = rawSchema;
-    if (typeof parsed === 'string') {
-      var clean = parsed.trim();
-      if (!clean) return [];
-      try {
-        parsed = JSON.parse(clean);
-      } catch (e) {
-        return [];
-      }
-    }
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map(function (f) {
-      if (!f || typeof f !== 'object') return null;
-      var k = String(f.key || f.name || '').trim();
-      if (!k) return null;
-      return {
-        key: k,
-        label: String(f.label || k).trim(),
-        type: String(f.type || 'text').trim() || 'text',
-        required: Boolean(f.required)
-      };
-    }).filter(Boolean);
-  }
+  var getStore = function () { return window.DIGARSARI_UTILS.getStore(); };
+  var getConfig = function () { return window.DIGARSARI_UTILS.getConfig(); };
+  var genReqId = function (prefix) { return window.DIGARSARI_UTILS.generateRequestId(prefix); };
+  var normalizeSchemaFields = function (rawSchema) { return window.DIGARSARI_UTILS.parseSchemaFieldsSafe(rawSchema); };
 
   window.adminMasterModule = function () {
     return {
@@ -1241,8 +1205,11 @@
         if (!rawHtml) {
           rawHtml = '<p>Menerangkan bahwa pemohon tersebut di atas benar warga Desa Selasari untuk keperluan: <strong>{{keperluan}}</strong>.</p>';
         }
+        var safeHtml = (typeof window.sanitizeRichHtml === 'function')
+          ? window.sanitizeRichHtml(rawHtml)
+          : window.escapeHtml(rawHtml);
         var samples = this.activeSampleData || {};
-        return rawHtml.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, function (_, key) {
+        return safeHtml.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, function (_, key) {
           var val = samples[key] !== undefined ? samples[key] : (samples[key.toLowerCase()] !== undefined ? samples[key.toLowerCase()] : samples[key.toUpperCase()]);
           if (val !== undefined && val !== '') {
             return '<span style="background:#fef9c3;padding:0 3px;border-radius:3px;">' + window.escapeHtml(val) + '</span>';
@@ -1335,9 +1302,12 @@
         if (typeof window.callApi !== 'function') return;
         this.loadingTemplates = true;
         try {
-          var res = await window.callApi('keterangan:templates', { includeInactive: true }, { silent: true });
-          if (res && res.success && Array.isArray(res.templates)) {
-            this.templateRows = res.templates.map(function (tpl) {
+          var res = await window.callApi('system:listTemplates', { includeInactive: true }, { silent: true });
+          var rawList = (res && Array.isArray(res.list))
+            ? res.list
+            : (res && Array.isArray(res.templates) ? res.templates : null);
+          if (res && res.success && rawList) {
+            this.templateRows = rawList.map(function (tpl) {
               return Object.assign({}, tpl, {
                 schema_fields: normalizeSchemaFields(tpl.schema_fields !== undefined ? tpl.schema_fields : tpl.SCHEMA_FIELD_JSON)
               });

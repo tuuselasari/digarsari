@@ -317,21 +317,27 @@ function revealIdentityBackend(payload, sessionToken) {
       var row = data[i];
       if (!row || String(row[idxId] || '').trim() !== recordId) continue;
 
-      var cipherVal = '';
-      var maskedVal = '';
-
-      if (fieldType === 'KK') {
-        cipherVal = cols.NO_KK_ENC !== undefined ? String(row[cols.NO_KK_ENC] || '').trim() : '';
-        maskedVal = cols.NO_KK_MASKED !== undefined ? String(row[cols.NO_KK_MASKED] || '').trim() : '';
-      } else {
-        if (targetTable === 'KETERANGAN') {
-          cipherVal = cols.PEMOHON_NIK_ENC !== undefined ? String(row[cols.PEMOHON_NIK_ENC] || '').trim() : '';
-          maskedVal = cols.PEMOHON_NIK_MASKED !== undefined ? String(row[cols.PEMOHON_NIK_MASKED] || '').trim() : '';
+      var fieldColumnMap = {
+        KK: ['NO_KK_ENC', 'NO_KK_MASKED'],
+        NO_KK: ['NO_KK_ENC', 'NO_KK_MASKED'],
+        AYAH_NIK: ['AYAH_NIK_ENC', 'AYAH_NIK_MASKED'],
+        IBU_NIK: ['IBU_NIK_ENC', 'IBU_NIK_MASKED'],
+        PEMOHON_NIK: ['PEMOHON_NIK_ENC', 'PEMOHON_NIK_MASKED']
+      };
+      var colPair = fieldColumnMap[fieldType];
+      if (!colPair) {
+        if (targetTable === 'KETERANGAN' || targetTable === 'PINDAH' || targetTable === 'DATANG') {
+          colPair = ['PEMOHON_NIK_ENC', 'PEMOHON_NIK_MASKED'];
+        } else if (targetTable === 'KELAHIRAN') {
+          var hasAyahNik = cols.AYAH_NIK_ENC !== undefined && String(row[cols.AYAH_NIK_ENC] || '').trim() !== '';
+          colPair = hasAyahNik ? ['AYAH_NIK_ENC', 'AYAH_NIK_MASKED'] : ['IBU_NIK_ENC', 'IBU_NIK_MASKED'];
         } else {
-          cipherVal = cols.NIK_ENC !== undefined ? String(row[cols.NIK_ENC] || '').trim() : '';
-          maskedVal = cols.NIK_MASKED !== undefined ? String(row[cols.NIK_MASKED] || '').trim() : '';
+          colPair = ['NIK_ENC', 'NIK_MASKED'];
         }
       }
+
+      var cipherVal = cols[colPair[0]] !== undefined ? String(row[cols[colPair[0]]] || '').trim() : '';
+      var maskedVal = cols[colPair[1]] !== undefined ? String(row[cols[colPair[1]]] || '').trim() : '';
 
       if (!cipherVal) {
         return enrichApiResponse({

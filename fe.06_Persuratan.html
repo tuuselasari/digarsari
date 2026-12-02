@@ -1,6 +1,7 @@
 <!-- ========================================================================= -->
 <!-- DIGARSARI — fe.06_Persuratan.html (Layer 3: Modul Persuratan ↔ 06B_)      -->
-<!-- Bagian 1: Registrasi & Edit Arsip (Surat Masuk, Surat Keluar, BA)         -->
+<!-- Registrasi & Edit Terpadu: Surat Masuk, Surat Keluar, Berita Acara,       -->
+<!-- Produk Hukum, Surat Keterangan, dan Mutasi Kependudukan                   -->
 <!-- ========================================================================= -->
 
 <section id="view-input-arsip"
@@ -13,38 +14,68 @@
     <div class="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 class="text-lg font-black text-slate-900 dark:text-white"
-            x-text="form.id ? 'Edit Dokumen Arsip' : 'Registrasi Arsip Administrasi Baru'"></h2>
-        <p class="text-xs text-slate-500 mt-0.5" x-text="lastNoInfo"></p>
+            x-text="activeHeaderTitle"></h2>
+        <p class="text-xs text-slate-500 mt-0.5"
+           x-text="activeHeaderSubtitle"></p>
       </div>
 
-      <!-- Pemilih Tipe Dokumen (Tab Pill) -->
-      <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+      <!-- Pemilih Tipe Dokumen / Sub-Tab Terpadu -->
+      <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-0.5">
         <button type="button"
-                :disabled="Boolean(form.id)"
-                @click="onTipeArsipChange('MASUK')"
-                :class="isSuratMasuk ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                x-show="$store.app.canMutate"
+                :disabled="isEditingAny && !(activeInputTab === 'ARSIP' && isSuratMasuk)"
+                @click="switchToArsipTab('MASUK')"
+                :class="(activeInputTab === 'ARSIP' && isSuratMasuk) ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
                 class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
           Surat Masuk
         </button>
         <button type="button"
-                :disabled="Boolean(form.id)"
-                @click="onTipeArsipChange('KELUAR')"
-                :class="form.tipe_arsip === 'KELUAR' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                x-show="$store.app.canMutate"
+                :disabled="isEditingAny && !(activeInputTab === 'ARSIP' && form.tipe_arsip === 'KELUAR')"
+                @click="switchToArsipTab('KELUAR')"
+                :class="(activeInputTab === 'ARSIP' && form.tipe_arsip === 'KELUAR') ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
                 class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
           Surat Keluar
         </button>
         <button type="button"
-                :disabled="Boolean(form.id)"
-                @click="onTipeArsipChange('BERITA_ACARA')"
-                :class="form.tipe_arsip === 'BERITA_ACARA' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                x-show="$store.app.canMutate"
+                :disabled="isEditingAny && !(activeInputTab === 'ARSIP' && form.tipe_arsip === 'BERITA_ACARA')"
+                @click="switchToArsipTab('BERITA_ACARA')"
+                :class="(activeInputTab === 'ARSIP' && form.tipe_arsip === 'BERITA_ACARA') ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
                 class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
           Berita Acara
+        </button>
+        <button type="button"
+                x-show="canAccessRegulasiTab"
+                :disabled="isEditingAny && activeInputTab !== 'REGULASI'"
+                @click="switchToRegulasiTab()"
+                :class="activeInputTab === 'REGULASI' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
+          Produk Hukum
+        </button>
+        <button type="button"
+                x-show="canAccessKeteranganTab"
+                :disabled="isEditingAny && activeInputTab !== 'KETERANGAN'"
+                @click="switchToKeteranganTab()"
+                :class="activeInputTab === 'KETERANGAN' ? 'bg-teal-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
+          Keterangan
+        </button>
+        <button type="button"
+                x-show="canAccessMutasiTab"
+                :disabled="isEditingAny && activeInputTab !== 'MUTASI'"
+                @click="switchToMutasiTab()"
+                :class="activeInputTab === 'MUTASI' ? 'bg-cyan-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-60 cursor-pointer">
+          Kependudukan
         </button>
       </div>
     </div>
 
-    <!-- Body Form -->
-    <form @submit.prevent="submitDokumen()" class="p-6 space-y-5">
+    <!-- ===================================================================== -->
+    <!-- PANEL A: FORM PERSURATAN & BERITA ACARA                               -->
+    <!-- ===================================================================== -->
+    <form x-show="activeInputTab === 'ARSIP' && $store.app.canMutate" @submit.prevent="submitDokumen()" class="p-6 space-y-5">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nomor Urut Agenda</label>
@@ -78,7 +109,7 @@
         </div>
       </div>
 
-      <!-- Klasifikasi Arsip & Inisial Sifat Surat (Hanya dirender saat Surat Keluar / Berita Acara) -->
+      <!-- Klasifikasi Arsip & Inisial Sifat Surat (Surat Keluar / Berita Acara) -->
       <template x-if="showKlasifikasiBox && !isSuratMasuk">
         <div id="input-arsip-klasifikasi-helper"
              class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
@@ -93,11 +124,13 @@
                        placeholder="Cari kode / urusan..."
                        class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-[11px] w-44">
               </div>
-              <select x-model="form.kode_klasifikasi"
-                      @change="if (!form.id) applyGeneratedNomor()"
+              <select :value="form.kode_klasifikasi"
+                      @change="onArsipKlasifikasiSelect($event.target.value)"
                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold">
-                <template x-for="opt in filteredKlasifikasiOptions" :key="opt.code">
-                  <option :value="opt.code" x-text="opt.label + (opt.ref ? ' [' + opt.ref + ']' : '')"></option>
+                <template x-for="opt in filteredKlasifikasiOptions" :key="opt.code + '_' + opt.label">
+                  <option :value="opt.code"
+                          :selected="opt.code === form.kode_klasifikasi"
+                          x-text="opt.label + (opt.ref ? ' [' + opt.ref + ']' : '')"></option>
                 </template>
               </select>
             </div>
@@ -226,7 +259,6 @@
                 <option :value="opt" x-text="opt"></option>
               </template>
             </select>
-            <!-- Daftar Pegawai Terpilih -->
             <div x-show="(form.metadata_khusus.disposisi.kepada || []).length > 0" class="flex flex-wrap gap-1.5 mt-2">
               <template x-for="(person, idx) in (form.metadata_khusus.disposisi.kepada || [])" :key="idx + '_' + person">
                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 text-xs font-semibold">
@@ -324,465 +356,825 @@
         </div>
       </div>
     </form>
+
+    <!-- ===================================================================== -->
+    <!-- PANEL B: SUB-TAB INPUT PRODUK HUKUM DESA (SESUAI ROLE_GUARDS)        -->
+    <!-- ===================================================================== -->
+    <form x-show="activeInputTab === 'REGULASI' && canAccessRegulasiTab"
+          @submit.prevent="submitRegulasiDokumen()"
+          class="p-6 space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Jenis Produk Hukum *</label>
+          <select x-model="regulasiForm.jenis_produk"
+                  @change="onRegulasiJenisChange()"
+                  required
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold">
+            <option value="PERATURAN_DESA">Peraturan Desa (Perdes)</option>
+            <option value="PERKADES">Peraturan Kepala Desa (Perkades)</option>
+            <option value="KEPUTUSAN_KADES">Keputusan Kepala Desa (Kpts)</option>
+            <option value="LEMBARAN_DESA">Lembaran Desa (LD)</option>
+            <option value="BERITA_DESA">Berita Desa (BD)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nomor Urut Register</label>
+          <input type="text"
+                 x-model="regulasiForm.no_urut"
+                 :readonly="Boolean(regulasiForm.id)"
+                 @input="if (!regulasiForm.id) applyRegulasiGeneratedNomor()"
+                 placeholder="001"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold read-only:opacity-75">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Status Hukum *</label>
+          <select x-model="regulasiForm.status_hukum"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold">
+            <option value="DRAFT" :disabled="!canSetRegulasiStatus('DRAFT')">DRAFT</option>
+            <option value="BERLAKU" :disabled="!canSetRegulasiStatus('BERLAKU')">BERLAKU</option>
+            <option value="DIUBAH" :disabled="!canSetRegulasiStatus('DIUBAH')">DIUBAH</option>
+            <option value="DICABUT" :disabled="!canSetRegulasiStatus('DICABUT')">DICABUT</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Helper Klasifikasi Produk Hukum -->
+      <div id="input-regulasi-klasifikasi-helper"
+           class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
+              Kode Klasifikasi Produk Hukum
+            </label>
+            <input type="text"
+                   x-model="regulasiKlasifikasiSearch"
+                   placeholder="Cari kode / urusan..."
+                   class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-[11px] w-48">
+          </div>
+          <select :value="regulasiForm.kode_klasifikasi"
+                  @change="onRegulasiKlasifikasiSelect($event.target.value)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold">
+            <template x-for="opt in filteredRegulasiKlasifikasiOptions" :key="opt.code + '_' + opt.label">
+              <option :value="opt.code"
+                      :selected="opt.code === regulasiForm.kode_klasifikasi"
+                      x-text="opt.label + (opt.ref ? ' [' + opt.ref + ']' : '')"></option>
+            </template>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+          <div>
+            <span>Kode Desa: <strong class="font-mono text-slate-800 dark:text-white" x-text="kodeDesaAktif"></strong></span>
+            <span class="mx-1.5">•</span>
+            <span>Format: <strong class="font-mono text-emerald-700 dark:text-emerald-300" x-text="buildRegulasiNomorPreview()"></strong></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button"
+                    x-show="!regulasiForm.id"
+                    @click="autoFillNextRegulasiUrut()"
+                    class="px-2.5 py-1 rounded-lg bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold transition cursor-pointer">
+              No. Berikutnya
+            </button>
+            <button type="button"
+                    @click="applyRegulasiGeneratedNomor()"
+                    class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 font-bold transition cursor-pointer">
+              Terapkan Format
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nomor Produk Hukum *</label>
+          <input type="text"
+                 x-model="regulasiForm.nomor_dokumen"
+                 required
+                 :placeholder="'Contoh: ' + buildRegulasiNomorPreview()"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono font-semibold">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">No. &amp; Tgl. Dilaporkan</label>
+          <input type="text"
+                 x-model="regulasiForm.no_tgl_dilaporkan"
+                 placeholder="Opsional"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4" :class="isKeputusanKades ? 'sm:grid-cols-1' : 'sm:grid-cols-2'">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tanggal Penetapan *</label>
+          <input type="date"
+                 x-model="regulasiForm.tgl_penetapan"
+                 @change="if (!regulasiForm.id) applyRegulasiGeneratedNomor()"
+                 required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+
+        <!-- Keputusan Kepala Desa tidak memerlukan kesepakatan BPD -->
+        <div x-show="!isKeputusanKades">
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tgl. Kesepakatan BPD</label>
+          <input type="date"
+                 x-model="regulasiForm.tgl_kesepakatan_bpd"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Judul / Tentang *</label>
+        <input type="text"
+               x-model="regulasiForm.judul_tentang"
+               required
+               :placeholder="isKeputusanKades ? 'Contoh: Penetapan Pengurus / Tim Pelaksana Kegiatan Desa' : 'Contoh: Anggaran Pendapatan dan Belanja Desa Tahun Anggaran 2026'"
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Ringkasan / Pokok Materi</label>
+        <textarea rows="2"
+                  x-model="regulasiForm.ringkasan"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm"></textarea>
+      </div>
+
+      <!-- Keputusan Kepala Desa tidak perlu diundangkan -->
+      <div x-show="!isKeputusanKades"
+           class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Jenis Pengundangan</label>
+          <select x-model="regulasiForm.jenis_pengundangan"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+            <option value="NONE">Belum Diundangkan</option>
+            <option value="LEMBARAN_DESA">Lembaran Desa</option>
+            <option value="BERITA_DESA">Berita Desa</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nomor Lembaran / Berita Desa</label>
+          <input type="text"
+                 x-model="regulasiForm.nomor_lembaran_berita"
+                 placeholder="Contoh: LD No. 3 Tahun 2026"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tanggal Pengundangan</label>
+          <input type="date"
+                 x-model="regulasiForm.tgl_pengundangan"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nomor Produk Hukum Terkait</label>
+          <input type="text"
+                 x-model="regulasiForm.relasi_nomor_dokumen"
+                 placeholder="Mengubah / mencabut (opsional)"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Berkas Dokumen (Drive File ID)</label>
+          <div class="flex gap-2">
+            <input type="text"
+                   x-model="regulasiForm.file_utama_id"
+                   placeholder="ID berkas Drive"
+                   class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono">
+            <button type="button"
+                    @click="pickRegulasiDriveFile()"
+                    class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold cursor-pointer">
+              Pilih Drive
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Keterangan Tambahan</label>
+          <input type="text"
+                 x-model="regulasiForm.ket"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Catatan Riwayat Status</label>
+          <input type="text"
+                 x-model="regulasiForm.catatan_status"
+                 placeholder="Opsional"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
+        <button type="button"
+                @click="resetRegulasiForm()"
+                class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition cursor-pointer">
+          Reset Formulir
+        </button>
+        <button type="submit"
+                :disabled="submitting"
+                class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md flex items-center gap-2 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[19px]">save</span>
+          <span x-text="submitting ? 'Menyimpan...' : (regulasiForm.id ? 'Simpan Perubahan' : 'Simpan Produk Hukum')"></span>
+        </button>
+      </div>
+    </form>
+
+    <!-- ===================================================================== -->
+    <!-- PANEL C: SUB-TAB INPUT SURAT KETERANGAN + AUTO-LOOKUP PENDUDUK        -->
+    <!-- ===================================================================== -->
+    <form x-show="activeInputTab === 'KETERANGAN' && canAccessKeteranganTab"
+          @submit.prevent="submitKeteranganDokumen()"
+          class="p-6 space-y-5">
+
+      <!-- Pilih Template & Tanggal Surat -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Jenis / Template Surat Keterangan *</label>
+          <select x-model="keteranganForm.kode_jenis"
+                  @change="onKeteranganTemplateChange()"
+                  required
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold">
+            <template x-if="keteranganTemplates.length === 0">
+              <option value="SK_DOMISILI">Surat Keterangan Domisili (400.12.1)</option>
+            </template>
+            <template x-for="tpl in keteranganTemplates" :key="tpl.id || tpl.kode_jenis">
+              <option :value="tpl.kode_jenis"
+                      :selected="tpl.kode_jenis === keteranganForm.kode_jenis"
+                      x-text="tpl.nama_template + ' (' + tpl.kode_klasifikasi + ')'"></option>
+            </template>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tanggal Surat *</label>
+          <input type="date"
+                 x-model="keteranganForm.tgl_surat"
+                 required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <!-- Bar Info Penomoran Otomatis Register Keterangan -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300">
+        <div>
+          <span>Klasifikasi: <strong class="font-mono text-slate-800 dark:text-white" x-text="keteranganForm.kode_klasifikasi || '400.12.1'"></strong></span>
+          <span class="mx-1.5">•</span>
+          <span>Kode Desa: <strong class="font-mono text-slate-800 dark:text-white" x-text="kodeDesaAktif"></strong></span>
+        </div>
+        <div>
+          <span>Pratinjau Nomor: <strong class="font-mono text-teal-700 dark:text-teal-300" x-text="buildKeteranganNomorPreview()"></strong></span>
+        </div>
+      </div>
+
+      <!-- Auto-Lookup Penduduk via NIK 16 Digit / Nama -->
+      <div class="p-4 rounded-2xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800/60 space-y-2.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+            Pencarian Data Warga (Auto-Lookup NIK / Nama)
+          </label>
+          <span class="text-[11px] text-teal-700 dark:text-teal-400" x-show="keteranganForm.penduduk_id">
+            Terhubung ID Warga: <strong x-text="keteranganForm.penduduk_id"></strong>
+          </span>
+        </div>
+
+        <div class="flex gap-2">
+          <input type="text"
+                 x-model="keteranganLookup.query"
+                 @keydown.enter.prevent="searchKeteranganPenduduk()"
+                 placeholder="Ketik NIK 16 digit atau nama lengkap warga..."
+                 class="flex-1 px-3.5 py-2 rounded-xl text-sm border border-teal-200 dark:border-teal-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+          <button type="button"
+                  @click="searchKeteranganPenduduk()"
+                  :disabled="keteranganLookup.loading"
+                  class="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white disabled:opacity-50 transition cursor-pointer">
+            <span x-text="keteranganLookup.loading ? 'Mencari...' : 'Cari Warga'"></span>
+          </button>
+        </div>
+
+        <div x-show="keteranganLookup.matches.length > 0"
+             class="mt-2 divide-y divide-teal-100 dark:divide-teal-900 bg-white dark:bg-slate-900 rounded-xl border border-teal-200 dark:border-teal-800 max-h-44 overflow-y-auto">
+          <template x-for="m in keteranganLookup.matches" :key="m.penduduk_id">
+            <button type="button"
+                    @click="applyKeteranganPendudukMatch(m)"
+                    class="w-full text-left px-3.5 py-2.5 hover:bg-teal-50 dark:hover:bg-teal-900/40 flex items-center justify-between gap-2 text-xs cursor-pointer">
+              <div>
+                <div class="font-bold text-slate-800 dark:text-white" x-text="m.nama_lengkap"></div>
+                <div class="text-slate-500 dark:text-slate-400" x-text="'NIK: ' + (m.nik_plain || m.nik_masked || '-') + ' • ' + (m.alamat || '-')"></div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-teal-100 dark:bg-teal-900 text-teal-800 dark:text-teal-200 font-bold">Pilih</span>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- Identitas Pemohon -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nama Lengkap Pemohon *</label>
+          <input type="text"
+                 x-model="keteranganForm.pemohon_nama"
+                 required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm uppercase font-semibold">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">NIK Pemohon (16 Digit)</label>
+          <input type="text"
+                 x-model="keteranganForm.pemohon_nik"
+                 maxlength="16"
+                 :placeholder="keteranganForm.pemohon_nik_masked ? ('Tersimpan: ' + keteranganForm.pemohon_nik_masked) : '3218xxxxxxxxxxxx'"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tempat, Tanggal Lahir</label>
+          <input type="text"
+                 x-model="keteranganForm.pemohon_ttl"
+                 placeholder="Contoh: Pangandaran, 12 Mei 1990"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Jenis Kelamin</label>
+          <select x-model="keteranganForm.pemohon_jk"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+            <option value="">-- Pilih --</option>
+            <option value="Laki-laki">Laki-laki</option>
+            <option value="Perempuan">Perempuan</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Pekerjaan</label>
+          <input type="text"
+                 x-model="keteranganForm.pemohon_pekerjaan"
+                 placeholder="Contoh: Wiraswasta / Petani"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Alamat Domisili / Tempat Tinggal</label>
+        <input type="text"
+               x-model="keteranganForm.pemohon_alamat"
+               placeholder="Alamat lengkap, RT/RW, Dusun, Desa Selasari..."
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+      </div>
+
+      <!-- Field Dinamis Berdasarkan Skema Template -->
+      <template x-if="activeKeteranganSchemaFields.length > 0">
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            Rincian Khusus Jenis Surat
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <template x-for="field in activeKeteranganSchemaFields" :key="field.key">
+              <div :class="field.type === 'textarea' ? 'sm:col-span-2' : ''">
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <span x-text="field.label"></span>
+                  <span x-show="field.required" class="text-rose-500">*</span>
+                </label>
+                <template x-if="field.type === 'textarea'">
+                  <textarea rows="2"
+                            x-model="keteranganForm.data_tambahan[field.key]"
+                            :required="Boolean(field.required)"
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"></textarea>
+                </template>
+                <template x-if="field.type !== 'textarea'">
+                  <input :type="field.type === 'date' ? 'date' : (field.type === 'number' ? 'number' : 'text')"
+                         x-model="keteranganForm.data_tambahan[field.key]"
+                         :required="Boolean(field.required)"
+                         class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+                </template>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Keperluan Penerbitan Surat *</label>
+        <textarea rows="2"
+                  x-model="keteranganForm.keperluan"
+                  required
+                  placeholder="Contoh: Persyaratan administrasi bank / pendaftaran sekolah / pengurusan dokumen..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm"></textarea>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Kewenangan Penandatangan</label>
+          <select x-model="keteranganForm.ttd_delegasi"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+            <option value="KADES">Kepala Desa</option>
+            <option value="SEKDES">Sekretaris Desa (a.n. Kepala Desa)</option>
+            <option value="PLT">Pelaksana Tugas (Plt.)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Diperiksa Oleh</label>
+          <input type="text"
+                 x-model="keteranganForm.diperiksa_oleh"
+                 placeholder="Nama / jabatan pemeriksa berkas"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
+        <button type="button"
+                @click="resetKeteranganForm()"
+                class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition cursor-pointer">
+          Reset Formulir
+        </button>
+        <button type="submit"
+                :disabled="submitting"
+                class="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md flex items-center gap-2 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[19px]">save</span>
+          <span x-text="submitting ? 'Menyimpan...' : (keteranganForm.id ? 'Simpan Perubahan' : 'Simpan Register Keterangan')"></span>
+        </button>
+      </div>
+    </form>
+
+    <!-- ===================================================================== -->
+    <!-- PANEL D: SUB-TAB INPUT MUTASI KEPENDUDUKAN TERPADU (TANPA POP-UP)     -->
+    <!-- ===================================================================== -->
+    <form x-show="activeInputTab === 'MUTASI' && canAccessMutasiTab"
+          @submit.prevent="submitMutasiDokumen()"
+          class="p-6 space-y-5">
+
+      <!-- Pemilih Jenis Mutasi Kependudukan -->
+      <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-cyan-900 dark:text-cyan-200">Jenis Peristiwa Mutasi Kependudukan</p>
+          <p class="text-[11px] text-cyan-700 dark:text-cyan-300">NIK &amp; No. KK dienkripsi otomatis (AES-256-CTR + HMAC) dan dimasking pada register.</p>
+        </div>
+        <div class="inline-flex flex-wrap gap-1.5">
+          <button type="button"
+                  :disabled="Boolean(mutasiForm.id) && mutasiForm.type !== 'KELAHIRAN'"
+                  @click="onMutasiTypeChange('KELAHIRAN')"
+                  :class="mutasiForm.type === 'KELAHIRAN' ? 'bg-cyan-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-cyan-200 dark:border-cyan-800'"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition disabled:opacity-50 cursor-pointer">
+            Kelahiran
+          </button>
+          <button type="button"
+                  :disabled="Boolean(mutasiForm.id) && mutasiForm.type !== 'KEMATIAN'"
+                  @click="onMutasiTypeChange('KEMATIAN')"
+                  :class="mutasiForm.type === 'KEMATIAN' ? 'bg-slate-800 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition disabled:opacity-50 cursor-pointer">
+            Kematian
+          </button>
+          <button type="button"
+                  :disabled="Boolean(mutasiForm.id) && mutasiForm.type !== 'PINDAH'"
+                  @click="onMutasiTypeChange('PINDAH')"
+                  :class="mutasiForm.type === 'PINDAH' ? 'bg-amber-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-amber-200 dark:border-amber-800'"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition disabled:opacity-50 cursor-pointer">
+            Pindah
+          </button>
+          <button type="button"
+                  :disabled="Boolean(mutasiForm.id) && mutasiForm.type !== 'DATANG'"
+                  @click="onMutasiTypeChange('DATANG')"
+                  :class="mutasiForm.type === 'DATANG' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-emerald-200 dark:border-emerald-800'"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition disabled:opacity-50 cursor-pointer">
+            Datang
+          </button>
+        </div>
+      </div>
+
+      <!-- Auto-Lookup Buku Induk Penduduk -->
+      <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+            Ambil Data dari Buku Induk Penduduk (Auto-Lookup NIK / Nama)
+          </label>
+          <select x-model="mutasiLookup.target"
+                  class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold">
+            <option value="SUBJEK">Terapkan ke Subjek Utama (Jenazah / Pemohon)</option>
+            <option value="AYAH" x-show="mutasiForm.type === 'KELAHIRAN'">Terapkan ke Data Ayah</option>
+            <option value="IBU" x-show="mutasiForm.type === 'KELAHIRAN'">Terapkan ke Data Ibu</option>
+            <option value="PELAPOR">Terapkan ke Data Pelapor</option>
+          </select>
+        </div>
+
+        <div class="flex gap-2">
+          <input type="text"
+                 x-model="mutasiLookup.query"
+                 @keydown.enter.prevent="searchMutasiPenduduk(mutasiLookup.target)"
+                 placeholder="Ketik Nama Lengkap atau 16 digit NIK warga..."
+                 class="flex-1 px-3.5 py-2 rounded-xl text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+          <button type="button"
+                  @click="searchMutasiPenduduk(mutasiLookup.target)"
+                  :disabled="mutasiLookup.loading"
+                  class="px-4 py-2 rounded-xl text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white disabled:opacity-50 transition cursor-pointer">
+            <span x-text="mutasiLookup.loading ? 'Mencari...' : 'Cari Warga'"></span>
+          </button>
+        </div>
+
+        <div x-show="mutasiLookup.matches.length > 0"
+             class="mt-2 divide-y divide-slate-200 dark:divide-slate-700 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 max-h-44 overflow-y-auto">
+          <template x-for="m in mutasiLookup.matches" :key="m.penduduk_id">
+            <button type="button"
+                    @click="applyMutasiPendudukMatch(m)"
+                    class="w-full text-left px-3.5 py-2.5 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 flex items-center justify-between gap-2 text-xs cursor-pointer">
+              <div>
+                <div class="font-bold text-slate-800 dark:text-white" x-text="m.nama_lengkap"></div>
+                <div class="text-slate-500 dark:text-slate-400" x-text="'NIK: ' + (m.nik_plain || m.nik_masked || '-') + ' • ' + (m.alamat || '-')"></div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-cyan-100 dark:bg-cyan-900 text-cyan-800 dark:text-cyan-200 font-bold">Pilih</span>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- Info Pencatatan Umum Mutasi -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tanggal Pencatatan *</label>
+          <input type="date"
+                 x-model="mutasiForm.tgl_pencatatan"
+                 required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Status Proses</label>
+          <select x-model="mutasiForm.status_proses"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold">
+            <option value="DRAFT">DRAFT</option>
+            <option value="DIPROSES">DIPROSES</option>
+            <option value="SELESAI">SELESAI</option>
+            <option value="BATAL">BATAL</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">No. Pengantar Desa</label>
+          <input type="text"
+                 x-model="mutasiForm.no_pengantar_desa"
+                 placeholder="Opsional"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <!-- FIELD KHUSUS: KELAHIRAN -->
+      <template x-if="mutasiForm.type === 'KELAHIRAN'">
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nama Anak *</label>
+              <input type="text"
+                     x-model="mutasiForm.nama_anak"
+                     required
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Jenis Kelamin</label>
+              <select x-model="mutasiForm.jenis_kelamin"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+                <option value="Laki-laki">Laki-laki</option>
+                <option value="Perempuan">Perempuan</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tanggal Lahir</label>
+              <input type="date" x-model="mutasiForm.tgl_lahir"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Pukul Lahir</label>
+              <input type="text" x-model="mutasiForm.pukul_lahir" placeholder="Contoh: 07.30 WIB"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tempat / Dusun Kelahiran</label>
+              <input type="text" x-model="mutasiForm.tempat_kelahiran" placeholder="RS / Puskesmas / Rumah / Dusun"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <div class="space-y-2.5">
+              <p class="text-xs font-bold text-slate-700 dark:text-slate-200">Data Ayah Kandung</p>
+              <input type="text" x-model="mutasiForm.ayah_nama" placeholder="Nama lengkap ayah"
+                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+              <input type="text" x-model="mutasiForm.ayah_nik" maxlength="16"
+                     :placeholder="mutasiForm.ayah_nik_masked || 'NIK Ayah (16 digit)'"
+                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono">
+            </div>
+            <div class="space-y-2.5">
+              <p class="text-xs font-bold text-slate-700 dark:text-slate-200">Data Ibu Kandung</p>
+              <input type="text" x-model="mutasiForm.ibu_nama" placeholder="Nama lengkap ibu"
+                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+              <input type="text" x-model="mutasiForm.ibu_nik" maxlength="16"
+                     :placeholder="mutasiForm.ibu_nik_masked || 'NIK Ibu (16 digit)'"
+                     class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono">
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- FIELD KHUSUS: KEMATIAN -->
+      <template x-if="mutasiForm.type === 'KEMATIAN'">
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nama Almarhum / Almarhumah *</label>
+              <input type="text"
+                     x-model="mutasiForm.nama_jenazah"
+                     required
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">NIK Jenazah (16 Digit)</label>
+              <input type="text" x-model="mutasiForm.nik" maxlength="16"
+                     :placeholder="mutasiForm.nik_masked || '16 digit angka'"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tanggal Meninggal</label>
+              <input type="date" x-model="mutasiForm.tgl_meninggal"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tempat Meninggal</label>
+              <input type="text" x-model="mutasiForm.tempat_meninggal" placeholder="Rumah / RS / Dusun"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Sebab Kematian</label>
+              <input type="text" x-model="mutasiForm.sebab_kematian" placeholder="Sakit / Usia lanjut / dll."
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Alamat Terakhir</label>
+            <input type="text" x-model="mutasiForm.alamat_terakhir"
+                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+          </div>
+        </div>
+      </template>
+
+      <!-- FIELD KHUSUS: PINDAH -->
+      <template x-if="mutasiForm.type === 'PINDAH'">
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nama Pemohon Pindah *</label>
+              <input type="text"
+                     x-model="mutasiForm.pemohon_nama"
+                     required
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">NIK Pemohon (16 Digit)</label>
+              <input type="text" x-model="mutasiForm.pemohon_nik" maxlength="16"
+                     :placeholder="mutasiForm.pemohon_nik_masked || '16 digit angka'"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Rencana Pindah &amp; Jumlah Jiwa</label>
+              <div class="flex gap-2">
+                <input type="date" x-model="mutasiForm.tgl_rencana_pindah"
+                       class="flex-1 px-2.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+                <input type="number" min="1" x-model="mutasiForm.jumlah_pindah" title="Jumlah Jiwa"
+                       class="w-20 px-2.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Desa / Kelurahan Tujuan</label>
+              <input type="text" x-model="mutasiForm.desa_tujuan"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Kecamatan Tujuan</label>
+              <input type="text" x-model="mutasiForm.kec_tujuan"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Kabupaten / Kota Tujuan</label>
+              <input type="text" x-model="mutasiForm.kab_tujuan"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Alasan Pindah</label>
+            <input type="text" x-model="mutasiForm.alasan_pindah" placeholder="Pekerjaan / Pendidikan / Keluarga / Keamanan / dll."
+                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+          </div>
+        </div>
+      </template>
+
+      <!-- FIELD KHUSUS: DATANG -->
+      <template x-if="mutasiForm.type === 'DATANG'">
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nama Pemohon Datang *</label>
+              <input type="text"
+                     x-model="mutasiForm.pemohon_nama"
+                     required
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">NIK Pemohon (16 Digit)</label>
+              <input type="text" x-model="mutasiForm.pemohon_nik" maxlength="16"
+                     :placeholder="mutasiForm.pemohon_nik_masked || '16 digit angka'"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Tgl. Kedatangan &amp; Jumlah Jiwa</label>
+              <div class="flex gap-2">
+                <input type="date" x-model="mutasiForm.tgl_kedatangan"
+                       class="flex-1 px-2.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+                <input type="number" min="1" x-model="mutasiForm.jumlah_datang" title="Jumlah Jiwa"
+                       class="w-20 px-2.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Desa / Kelurahan Asal</label>
+              <input type="text" x-model="mutasiForm.desa_asal"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Kecamatan Asal</label>
+              <input type="text" x-model="mutasiForm.kec_asal"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Kabupaten / Kota Asal</label>
+              <input type="text" x-model="mutasiForm.kab_asal"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">No. SKP / Surat Keterangan Pindah Asal</label>
+              <input type="text" x-model="mutasiForm.no_skp_asal"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Alamat Tujuan di Desa</label>
+              <input type="text" x-model="mutasiForm.alamat_tujuan"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- Data Pelapor (untuk Kelahiran & Kematian) -->
+      <div x-show="mutasiForm.type === 'KELAHIRAN' || mutasiForm.type === 'KEMATIAN'"
+           class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Nama Pelapor</label>
+          <input type="text" x-model="mutasiForm.pelapor_nama"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">NIK Pelapor (16 Digit)</label>
+          <input type="text" x-model="mutasiForm.pelapor_nik" maxlength="16"
+                 :placeholder="mutasiForm.pelapor_nik_masked || '16 digit angka'"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-mono">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1.5">Hubungan Pelapor</label>
+          <input type="text" x-model="mutasiForm.pelapor_hubungan" placeholder="Orang Tua / Anak / Keluarga"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
+        <button type="button"
+                @click="resetMutasiForm(mutasiForm.type)"
+                class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition cursor-pointer">
+          Reset Formulir
+        </button>
+        <button type="submit"
+                :disabled="submitting"
+                class="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md flex items-center gap-2 transition cursor-pointer">
+          <span class="material-symbols-outlined text-[19px]">save</span>
+          <span x-text="submitting ? 'Menyimpan...' : (mutasiForm.id ? 'Simpan Perubahan' : 'Simpan Catatan Mutasi')"></span>
+        </button>
+      </div>
+    </form>
   </div>
 </section>
-
-<script>
-(function () {
-  'use strict';
-
-  function normalizeKlasifikasiItem(it, idx) {
-    if (!it || typeof it !== 'object') return null;
-    var code = String(it.code || it.kode || '').trim().toUpperCase();
-    if (!code) return null;
-    var uraian = String(it.uraian || '').trim();
-    var label = String(it.label || '').trim();
-    if (!label) {
-      label = uraian ? (code + ' — ' + uraian) : code;
-    }
-    return {
-      id: it.id || ('KLS-' + idx),
-      code: code,
-      label: label,
-      ref: String(it.ref || it.rujukan || '').trim()
-    };
-  }
-
-  window.inputArsipModule = function () {
-    var todayStr = new Date().toISOString().split('T')[0];
-
-    return {
-      hasDisposisi: false,
-      selectedDisposisiPegawai: '',
-      klasifikasiSearch: '',
-      localKlasifikasiList: [],
-      fallbackKlasifikasiOptions: [
-        { code: 'TU.01.02', label: 'TU.01.02 — Pengurusan Surat Keluar', ref: 'Perbup Pangandaran 35.A/2018' },
-        { code: 'MD.01.02.01', label: 'MD.01.02.01 — Pembinaan Administrasi Pemerintahan Desa', ref: 'Perbup Pangandaran 35.A/2018' }
-      ],
-      form: {
-        id: '',
-        tipe_arsip: 'MASUK',
-        no_urut: '',
-        kode_klasifikasi: '',
-        sifat_surat: 'B',
-        kategori: 'BIASA',
-        tgl_utama: todayStr,
-        no_surat: '',
-        tgl_surat: todayStr,
-        pihak: '',
-        ringkasan: '',
-        keterangan: '',
-        drive_file_id: '',
-        drive_file_name: '',
-        pengunggah: '',
-        expected_updated_at: '',
-        metadata_khusus: {
-          tgl_acara: '',
-          waktu_acara: '',
-          tempat_acara: '',
-          agenda_acara: '',
-          disposisi_ke: '',
-          disposisi: { sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }
-        }
-      },
-      lastNoInfo: 'Memuat nomor terakhir...',
-      uploadFileObj: null,
-      submitting: false,
-
-      get klasifikasiOptions() {
-        var store = this.$store && this.$store.app;
-        var raw = (store && Array.isArray(store.klasifikasiCatalog) && store.klasifikasiCatalog.length > 0)
-          ? store.klasifikasiCatalog
-          : ((store && Array.isArray(store.klasifikasiList) && store.klasifikasiList.length > 0)
-            ? store.klasifikasiList
-            : this.localKlasifikasiList);
-        var normalized = (raw || []).map(normalizeKlasifikasiItem).filter(Boolean);
-        return normalized.length > 0 ? normalized : this.fallbackKlasifikasiOptions;
-      },
-
-      get isSuratMasuk() {
-        var t = String((this.form && this.form.tipe_arsip) || 'MASUK').trim().toUpperCase();
-        return t !== 'KELUAR' && t !== 'BERITA_ACARA';
-      },
-
-      get showKlasifikasiBox() {
-        var t = String((this.form && this.form.tipe_arsip) || 'MASUK').trim().toUpperCase();
-        return t === 'KELUAR' || t === 'BERITA_ACARA';
-      },
-
-      get kodeDesaAktif() {
-        var cfg = (this.$store && this.$store.app && this.$store.app.config) ? this.$store.app.config : {};
-        return String(cfg.KODE_DESA || '01.2006').trim() || '01.2006';
-      },
-
-      get filteredKlasifikasiOptions() {
-        var q = String(this.klasifikasiSearch || '').trim().toLowerCase();
-        var baseList = this.klasifikasiOptions.slice();
-        var currentCode = String(this.form.kode_klasifikasi || '').trim();
-        if (currentCode && !baseList.some(function (it) { return it.code === currentCode; })) {
-          baseList.unshift({ code: currentCode, label: currentCode + ' — Kode Kustom / Tersimpan', ref: 'Input Manual' });
-        }
-        if (!q) return baseList;
-        return baseList.filter(function (it) {
-          return (it.code + ' ' + it.label + ' ' + (it.ref || '')).toLowerCase().indexOf(q) !== -1;
-        });
-      },
-
-      get canEditCurrentDoc() {
-        if (!this.form.id) return Boolean(this.$store && this.$store.app && this.$store.app.canMutate);
-        return Boolean(this.$store && this.$store.app && this.$store.app.isOwnerOrPrivileged(this.form.pengunggah, false));
-      },
-
-      get pegawaiOptions() {
-        var list = (this.$store && this.$store.app && Array.isArray(this.$store.app.pegawaiList)) ? this.$store.app.pegawaiList : [];
-        return list.map(function (p) {
-          var nama = String(p.nama || p.nama_pegawai || '').trim();
-          var jabatan = String(p.jabatan || '').trim();
-          if (!nama) return '';
-          return jabatan ? (nama + ' (' + jabatan + ')') : nama;
-        }).filter(Boolean);
-      },
-
-      init: function () {
-        var self = this;
-        var store = this.$store && this.$store.app;
-        this.loadKlasifikasiCatalog();
-
-        window.addEventListener('digarsari:new-dokumen', function (e) {
-          var tipe = (e.detail && e.detail.tipe) ? e.detail.tipe : 'MASUK';
-          self.resetForm(tipe);
-          if (store) store.navTo('input-arsip');
-        });
-
-        window.addEventListener('digarsari:edit-dokumen', function (e) {
-          if (e.detail) {
-            self.loadForEdit(e.detail);
-            if (store) store.navTo('input-arsip');
-          }
-        });
-
-        window.addEventListener('digarsari:klasifikasi-updated', function (e) {
-          if (e && Array.isArray(e.detail)) {
-            self.localKlasifikasiList = e.detail;
-          }
-        });
-
-        this.fetchNextMetadata();
-      },
-
-      loadKlasifikasiCatalog: function () {
-        var self = this;
-        var store = this.$store && this.$store.app;
-        if (store && typeof store.loadKlasifikasiCatalog === 'function') {
-          store.loadKlasifikasiCatalog().then(function (items) {
-            if (Array.isArray(items)) self.localKlasifikasiList = items;
-          });
-          return;
-        }
-        if (typeof window.callApi !== 'function') return;
-        window.callApi('klasifikasi:list', { includeInactive: false }, { silent: true })
-          .then(function (res) {
-            if (res && res.success) {
-              var items = Array.isArray(res.items) ? res.items : (Array.isArray(res.rows) ? res.rows : []);
-              self.localKlasifikasiList = items;
-              if (store) store.klasifikasiCatalog = items;
-            }
-          })
-          .catch(function () {});
-      },
-
-      buildGeneratedNomorPreview: function () {
-        var tipe = String(this.form.tipe_arsip || 'MASUK').trim().toUpperCase();
-        if (tipe === 'MASUK') return '';
-        var defaultKode = tipe === 'KELUAR' ? 'TU.01.02' : 'MD.01.02.01';
-        var kode = String(this.form.kode_klasifikasi || defaultKode).trim().toUpperCase() || defaultKode;
-        var rawUrut = String(this.form.no_urut || '001').replace(/[^0-9]/g, '');
-        var numVal = parseInt(rawUrut || '1', 10);
-        var urut = ('00' + (isNaN(numVal) ? 1 : numVal)).slice(-3);
-        var kodeDesa = this.kodeDesaAktif;
-        var dateRef = this.form.tgl_surat || this.form.tgl_utama || '';
-        var yrMatch = String(dateRef).match(/^(\d{4})-/);
-        var tahun = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
-
-        if (tipe === 'KELUAR') {
-          var sifat = ['B', 'T', 'R', 'SR'].indexOf(String(this.form.sifat_surat || 'B').toUpperCase()) !== -1
-            ? String(this.form.sifat_surat || 'B').toUpperCase()
-            : 'B';
-          return sifat + '/' + kode + '/' + urut + '/' + kodeDesa + '/' + tahun;
-        }
-        return kode + '/' + urut + '/' + kodeDesa + '/' + tahun;
-      },
-
-      applyGeneratedNomor: function () {
-        if (!this.showKlasifikasiBox) return;
-        this.form.no_surat = this.buildGeneratedNomorPreview();
-      },
-
-      onTipeArsipChange: function (newTipe) {
-        var t = String(newTipe || 'MASUK').trim().toUpperCase();
-        this.form.tipe_arsip = t;
-        this.form.kategori = t === 'BERITA_ACARA' ? 'BERITA_ACARA' : 'BIASA';
-        if (!this.form.id) {
-          if (t === 'KELUAR') {
-            this.form.kode_klasifikasi = 'TU.01.02';
-            if (!this.form.sifat_surat) this.form.sifat_surat = 'B';
-          } else if (t === 'BERITA_ACARA') {
-            this.form.kode_klasifikasi = 'MD.01.02.01';
-          } else {
-            this.form.kode_klasifikasi = '';
-            this.form.no_surat = '';
-          }
-        }
-        this.fetchNextMetadata();
-      },
-
-      addDisposisiPegawai: function () {
-        var val = String(this.selectedDisposisiPegawai || '').trim();
-        if (!val) return;
-        if (!Array.isArray(this.form.metadata_khusus.disposisi.kepada)) {
-          this.form.metadata_khusus.disposisi.kepada = [];
-        }
-        if (this.form.metadata_khusus.disposisi.kepada.indexOf(val) === -1) {
-          this.form.metadata_khusus.disposisi.kepada.push(val);
-        }
-        this.selectedDisposisiPegawai = '';
-      },
-
-      removeDisposisiPegawai: function (idx) {
-        if (Array.isArray(this.form.metadata_khusus.disposisi.kepada)) {
-          this.form.metadata_khusus.disposisi.kepada.splice(idx, 1);
-        }
-      },
-
-      resetForm: function (tipe) {
-        var t = String(tipe || this.form.tipe_arsip || 'MASUK').trim().toUpperCase();
-        var today = new Date().toISOString().split('T')[0];
-        this.hasDisposisi = false;
-        this.selectedDisposisiPegawai = '';
-        this.klasifikasiSearch = '';
-        var defaultKode = t === 'KELUAR' ? 'TU.01.02' : (t === 'BERITA_ACARA' ? 'MD.01.02.01' : '');
-        this.form = {
-          id: '',
-          tipe_arsip: t,
-          no_urut: '',
-          kode_klasifikasi: defaultKode,
-          sifat_surat: 'B',
-          kategori: t === 'BERITA_ACARA' ? 'BERITA_ACARA' : 'BIASA',
-          tgl_utama: today,
-          no_surat: '',
-          tgl_surat: today,
-          pihak: '',
-          ringkasan: '',
-          keterangan: '',
-          drive_file_id: '',
-          drive_file_name: '',
-          pengunggah: '',
-          expected_updated_at: '',
-          metadata_khusus: {
-            tgl_acara: '',
-            waktu_acara: '',
-            tempat_acara: '',
-            agenda_acara: '',
-            disposisi_ke: '',
-            disposisi: { sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }
-          }
-        };
-        this.uploadFileObj = null;
-        var fileInput = document.getElementById('input-arsip-file-native');
-        if (fileInput) fileInput.value = '';
-        this.fetchNextMetadata();
-      },
-
-      loadForEdit: function (doc) {
-        var compat = window.DIGARSARI_COMPAT;
-        var meta = compat
-          ? compat.parseMetadata(doc.metadata || doc.metadata_json || doc.rincian_kegiatan || {})
-          : (doc.metadata || {});
-        if (compat) meta = compat.mergeActivityMetadata(meta);
-        var oldDisp = meta.disposisi || {};
-        if (typeof oldDisp === 'string') {
-          try { oldDisp = JSON.parse(oldDisp); } catch (e) { oldDisp = {}; }
-        }
-        var kepadaArr = Array.isArray(oldDisp.kepada)
-          ? oldDisp.kepada.filter(Boolean)
-          : (oldDisp.kepada ? [String(oldDisp.kepada).trim()] : []);
-
-        this.selectedDisposisiPegawai = '';
-        this.klasifikasiSearch = '';
-        this.hasDisposisi = Boolean(
-          kepadaArr.length > 0 ||
-          (oldDisp.catatan && String(oldDisp.catatan).trim() !== '') ||
-          oldDisp.tanggapan ||
-          oldDisp.proses ||
-          oldDisp.koordinasi ||
-          (meta.disposisi_ke && String(meta.disposisi_ke).trim() !== '')
-        );
-
-        var docType = String(doc.type || 'MASUK').trim().toUpperCase();
-        var parsedKode = String(doc.kode_klasifikasi || meta.kode_klasifikasi || '').trim();
-        if (!parsedKode && docType !== 'MASUK') {
-          parsedKode = docType === 'KELUAR' ? 'TU.01.02' : 'MD.01.02.01';
-        }
-        var parsedSifat = String(doc.sifat_surat || meta.sifat_surat || '').trim().toUpperCase();
-        if (docType === 'KELUAR' && !parsedSifat && doc.no_surat) {
-          var prefixMatch = String(doc.no_surat).trim().match(/^(B|T|R|SR)\//i);
-          if (prefixMatch) parsedSifat = prefixMatch[1].toUpperCase();
-        }
-        if (['B', 'T', 'R', 'SR'].indexOf(parsedSifat) === -1) parsedSifat = 'B';
-
-        this.form = {
-          id: doc.id || '',
-          tipe_arsip: docType,
-          no_urut: doc.no_urut || '',
-          kode_klasifikasi: docType === 'MASUK' ? '' : parsedKode,
-          sifat_surat: parsedSifat,
-          kategori: doc.kategori || 'BIASA',
-          tgl_utama: doc.tgl_utama || '',
-          no_surat: doc.no_surat || '',
-          tgl_surat: doc.tgl_surat || doc.tgl_utama || '',
-          pihak: doc.pihak || '',
-          ringkasan: doc.ringkasan || '',
-          keterangan: doc.ket || '',
-          drive_file_id: doc.file_id || '',
-          drive_file_name: doc.file_id ? ('Berkas Terlampir (' + doc.file_id.substring(0, 8) + '...)') : '',
-          pengunggah: doc.pengunggah || '',
-          expected_updated_at: doc.updated_stamp || '',
-          metadata_khusus: {
-            tgl_acara: meta.tgl_acara || meta.tanggal_acara || meta.tgl_kegiatan || '',
-            waktu_acara: meta.waktu_acara || meta.jam_acara || meta.waktu_kegiatan || '',
-            tempat_acara: meta.tempat_acara || meta.lokasi_acara || meta.tempat_kegiatan || '',
-            agenda_acara: meta.agenda_acara || meta.agenda_kegiatan || meta.susunan_acara || meta.uraian_kegiatan || '',
-            disposisi_ke: meta.disposisi_ke || '',
-            disposisi: Object.assign({ sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }, oldDisp, { kepada: kepadaArr })
-          }
-        };
-        this.uploadFileObj = null;
-        this.lastNoInfo = 'Mode Edit Dokumen (ID: ' + this.form.id.substring(0, 8) + ')';
-      },
-
-      fetchNextMetadata: function () {
-        if (this.form.id) return;
-        var self = this;
-        var store = this.$store && this.$store.app;
-        var yr = this.form.tgl_utama ? this.form.tgl_utama.split('-')[0] : ((store && store.selectedYear) || String(new Date().getFullYear()));
-        window.callApi('dokumen:nextMeta', { year: yr, tipe: this.form.tipe_arsip }, { silent: true })
-          .then(function (res) {
-            if (res && res.success) {
-              self.form.no_urut = res.nextNo || '001';
-              self.lastNoInfo = 'Nomor terakhir tahun ' + yr + ': ' + (res.lastNoSurat || '-');
-              if (self.showKlasifikasiBox && (!self.form.no_surat || !self.form.no_surat.trim())) {
-                self.applyGeneratedNomor();
-              }
-            }
-          })
-          .catch(function () {});
-      },
-
-      handleFileSelect: function (event) {
-        var files = event && event.target && event.target.files;
-        if (!files || files.length === 0) {
-          this.uploadFileObj = null;
-          return;
-        }
-        this.uploadFileObj = files[0];
-        this.form.drive_file_id = '';
-        this.form.drive_file_name = files[0].name;
-      },
-
-      pickDriveFile: function () {
-        var self = this;
-        if (typeof window.openDrivePickerModal === 'function') {
-          window.openDrivePickerModal(function (file) {
-            if (file && file.id) {
-              self.form.drive_file_id = file.id;
-              self.form.drive_file_name = file.name || file.id;
-              self.uploadFileObj = null;
-            }
-          });
-        }
-      },
-
-      submitDokumen: async function () {
-        var store = this.$store && this.$store.app;
-        if (!this.canEditCurrentDoc) {
-          if (store) store.notify('Akses Ditolak: Hanya Admin atau penginput dokumen ini yang dapat menyimpan perubahan.', 'error');
-          return;
-        }
-        if (!this.form.no_surat.trim() || !this.form.ringkasan.trim()) {
-          if (store) store.notify('Nomor surat/dokumen dan perihal/ringkasan wajib diisi.', 'warning');
-          return;
-        }
-        if (this.form.tipe_arsip !== 'BERITA_ACARA' && !this.form.pihak.trim()) {
-          if (store) store.notify((this.isSuratMasuk ? 'Pengirim' : 'Tujuan') + ' surat wajib diisi.', 'warning');
-          return;
-        }
-
-        this.submitting = true;
-        try {
-          var payload = JSON.parse(JSON.stringify(this.form));
-          payload.request_id = window.DIGARSARI_UTILS.generateRequestId('DOC');
-          payload.kode_desa = this.kodeDesaAktif;
-          if (!this.showKlasifikasiBox) {
-            payload.kode_klasifikasi = '';
-            payload.sifat_surat = '';
-          } else if (payload.tipe_arsip !== 'KELUAR') {
-            payload.sifat_surat = '';
-          }
-          payload.metadata_khusus.kode_klasifikasi = payload.kode_klasifikasi || '';
-          payload.metadata_khusus.sifat_surat = payload.sifat_surat || '';
-
-          if (payload.kategori !== 'UNDANGAN') {
-            payload.metadata_khusus.tgl_acara = '';
-            payload.metadata_khusus.waktu_acara = '';
-            payload.metadata_khusus.tempat_acara = '';
-            payload.metadata_khusus.agenda_acara = '';
-          }
-
-          if (!this.isSuratMasuk || !this.hasDisposisi) {
-            payload.metadata_khusus.disposisi_ke = '';
-            delete payload.metadata_khusus.disposisi;
-          } else {
-            payload.metadata_khusus.disposisi_ke = (payload.metadata_khusus.disposisi.kepada || []).join(', ');
-          }
-
-          if (this.uploadFileObj) {
-            if (store) store.setLoading(true, 'Mengompresi & mengunggah lampiran...');
-            var compressed = await window.DIGARSARI_UTILS.compressImageFile(this.uploadFileObj, {
-              maxWidth: 1600,
-              maxHeight: 1600,
-              quality: 0.82
-            });
-            payload.file_base64 = compressed.base64;
-            payload.file_name = compressed.fileName;
-            payload.mime_type = compressed.mimeType;
-          }
-
-          var res = await window.callApi('dokumen:save', payload, { loadingText: 'Menyimpan arsip ke database...' });
-          if (res && res.success) {
-            if (store) {
-              store.notify(res.message || 'Dokumen berhasil disimpan!', 'success');
-              await store.refreshAllData(true);
-            }
-            this.resetForm(this.form.tipe_arsip);
-            if (store) store.navTo('buku-administrasi');
-          } else if (store) {
-            store.notify((res && res.message) || 'Gagal menyimpan dokumen.', 'error');
-          }
-        } catch (err) {
-          if (store) store.notify((err && err.message) || 'Terjadi kesalahan saat menyimpan.', 'error');
-        } finally {
-          this.submitting = false;
-          if (store) store.setLoading(false);
-        }
-      }
-    };
-  };
-
-  document.addEventListener('alpine:init', function () {
-    if (window.Alpine && typeof window.Alpine.data === 'function') {
-      window.Alpine.data('inputArsipModule', window.inputArsipModule);
-    }
-  });
-})();
-</script>

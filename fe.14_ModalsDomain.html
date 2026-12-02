@@ -499,9 +499,6 @@
          window.openPengantarModal = function (skIdOrObj) {
            self.openModal(skIdOrObj);
          };
-         window.printPengantarFromEkspedisiRow = function (skIdOrObj) {
-           self.openModal(skIdOrObj);
-         };
          window.addEventListener('digarsari:open-pengantar-from-sk', function (e) {
            var target = e && e.detail ? (e.detail.doc || e.detail.skId) : null;
            self.openModal(target);

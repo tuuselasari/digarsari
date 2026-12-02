@@ -29,7 +29,11 @@
     'print-mode-tugas',
     'print-mode-tugas-doc',
     'print-mode-disposisi',
-    'print-mode-keterangan-single'
+    'print-mode-keterangan-single',
+    'print-mode-keterangan-register',
+    'print-mode-mutasi-register',
+    'print-mode-regulasi-register',
+    'print-mode-regulasi-portrait'
   ];
 
   var DEFAULT_LOGO = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
@@ -50,6 +54,31 @@
     return p + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
   }
 
+  function parseSchemaFieldsSafe(rawSchema) {
+    var parsed = rawSchema;
+    if (typeof parsed === 'string') {
+      var trimmed = parsed.trim();
+      if (!trimmed) return [];
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch (e) {
+        return [];
+      }
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(function (f) {
+      if (!f || typeof f !== 'object') return null;
+      var k = String(f.key || f.name || '').trim();
+      if (!k) return null;
+      return {
+        key: k,
+        label: String(f.label || k).trim(),
+        type: String(f.type || 'text').trim() || 'text',
+        required: Boolean(f.required)
+      };
+    }).filter(Boolean);
+  }
+
   function escapeHtml(value) {
     return String(value === null || value === undefined ? '' : value)
       .replace(/&/g, '&amp;')
@@ -57,6 +86,100 @@
       .replace(/\x3e/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  var SAFE_RICH_HTML_TAGS = {
+    P: true, BR: true, STRONG: true, B: true, EM: true, I: true, U: true, S: true,
+    SUB: true, SUP: true, SPAN: true, DIV: true, UL: true, OL: true, LI: true,
+    TABLE: true, THEAD: true, TBODY: true, TFOOT: true, TR: true, TH: true, TD: true,
+    H1: true, H2: true, H3: true, H4: true, BLOCKQUOTE: true, HR: true
+  };
+  var DROP_CONTENT_HTML_TAGS = {
+    SCRIPT: true, STYLE: true, IFRAME: true, OBJECT: true, EMBED: true, SVG: true,
+    MATH: true, NOSCRIPT: true, TEMPLATE: true, TEXTAREA: true, TITLE: true,
+    LINK: true, META: true, BASE: true, FORM: true
+  };
+  var SAFE_INLINE_CSS_PROPS = {
+    'text-align': true, 'text-indent': true, 'font-weight': true, 'font-style': true,
+    'text-decoration': true, 'font-size': true, 'font-family': true, 'line-height': true,
+    'color': true, 'background': true, 'background-color': true, 'padding': true,
+    'padding-left': true, 'padding-right': true, 'padding-top': true, 'padding-bottom': true,
+    'margin': true, 'margin-left': true, 'margin-right': true, 'margin-top': true,
+    'margin-bottom': true, 'border': true, 'border-collapse': true, 'border-radius': true,
+    'width': true, 'vertical-align': true
+  };
+
+  function sanitizeInlineStyleValue(styleStr) {
+    var safeDecls = [];
+    String(styleStr || '').split(';').forEach(function (decl) {
+      var colonIdx = decl.indexOf(':');
+      if (colonIdx === -1) return;
+      var prop = decl.slice(0, colonIdx).trim().toLowerCase();
+      var val = decl.slice(colonIdx + 1).trim();
+      if (!SAFE_INLINE_CSS_PROPS[prop] || !val) return;
+      if (/(?:url\s*\(|expression\s*\(|javascript:|vbscript:|-moz-binding|@import|behavior:|[<>{}])/i.test(val)) return;
+      safeDecls.push(prop + ': ' + val);
+    });
+    return safeDecls.join('; ');
+  }
+
+  function sanitizeRichHtml(rawHtml) {
+    var html = String(rawHtml === null || rawHtml === undefined ? '' : rawHtml);
+    if (!html.trim()) return '';
+    if (typeof DOMParser !== 'function') return escapeHtml(html);
+
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    if (!doc || !doc.body) return escapeHtml(html);
+
+    function cleanNode(node) {
+      if (!node) return null;
+      if (node.nodeType === 3) {
+        return document.createTextNode(node.nodeValue || '');
+      }
+      if (node.nodeType !== 1) return null;
+
+      var tag = String(node.tagName || '').toUpperCase();
+      if (DROP_CONTENT_HTML_TAGS[tag]) return null;
+
+      var targetContainer = SAFE_RICH_HTML_TAGS[tag]
+        ? document.createElement(tag.toLowerCase())
+        : document.createDocumentFragment();
+
+      if (SAFE_RICH_HTML_TAGS[tag]) {
+        for (var i = 0; i < node.attributes.length; i++) {
+          var attr = node.attributes[i];
+          var attrName = String(attr.name || '').toLowerCase();
+          var attrVal = String(attr.value || '');
+          if (attrName.indexOf('on') === 0) continue;
+          if (attrName === 'class') {
+            var safeClass = attrVal.replace(/[^a-zA-Z0-9_\-\s:]/g, '').trim();
+            if (safeClass) targetContainer.setAttribute('class', safeClass);
+          } else if (attrName === 'style') {
+            var safeStyle = sanitizeInlineStyleValue(attrVal);
+            if (safeStyle) targetContainer.setAttribute('style', safeStyle);
+          } else if ((attrName === 'colspan' || attrName === 'rowspan') && /^\d+$/.test(attrVal.trim())) {
+            targetContainer.setAttribute(attrName, attrVal.trim());
+          } else if (attrName === 'align' && /^(left|right|center|justify)$/i.test(attrVal.trim())) {
+            targetContainer.setAttribute('align', attrVal.trim().toLowerCase());
+          } else if (attrName === 'valign' && /^(top|middle|bottom|baseline)$/i.test(attrVal.trim())) {
+            targetContainer.setAttribute('valign', attrVal.trim().toLowerCase());
+          }
+        }
+      }
+
+      for (var c = 0; c < node.childNodes.length; c++) {
+        var cleanedChild = cleanNode(node.childNodes[c]);
+        if (cleanedChild) targetContainer.appendChild(cleanedChild);
+      }
+      return targetContainer;
+    }
+
+    var out = document.createElement('div');
+    for (var j = 0; j < doc.body.childNodes.length; j++) {
+      var cleaned = cleanNode(doc.body.childNodes[j]);
+      if (cleaned) out.appendChild(cleaned);
+    }
+    return out.innerHTML;
   }
 
   function parseMetadata(raw) {
@@ -550,6 +673,8 @@
   /* ========================================================================= */
   window.DEFAULT_LOCAL_LOGO_SVG = DEFAULT_LOGO;
   window.escapeHtml = escapeHtml;
+  window.sanitizeRichHtml = sanitizeRichHtml;
+  window.sanitizeTemplateHtml = sanitizeRichHtml;
   window.parseDocMetadataObject_ = parseMetadata;
   window.extractActivityDetailsFromMetadata_ = extractActivityDetails;
   window.getBuktiStatusState = getBuktiStatusState;
@@ -638,7 +763,11 @@
 
   window.DIGARSARI_UTILS = {
     generateRequestId: generateRequestId,
+    parseSchemaFieldsSafe: parseSchemaFieldsSafe,
+    getStore: getStore,
+    getConfig: getConfig,
     escapeHtml: escapeHtml,
+    sanitizeRichHtml: sanitizeRichHtml,
     formatDateIndoLong: formatDateIndoLong,
     formatDateFull: formatDateFull,
     formatDateShort: formatDateShort,

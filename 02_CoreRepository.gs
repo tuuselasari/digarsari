@@ -11,6 +11,15 @@
  */
 
 var _EXEC_SHEET_VALUES_CACHE = {};
+var _EXEC_SPREADSHEET_OBJ = null;
+var _EXEC_SPREADSHEET_ID = '';
+var _EXEC_SCHEMA_VERIFIED = false;
+var _EXEC_SHEET_VERSIONS = {};
+
+var _SHEET_CACHE_TTL_SEC = 1800;       // 30 menit cache nilai sheet (L2)
+var _SHEET_CACHE_VER_TTL_SEC = 21600;  // 6 jam cache token versi & status skema
+var _SHEET_CACHE_CHUNK_CHARS = 85000;  // Aman di bawah batas 100 KB per key CacheService
+var _SHEET_CACHE_MAX_CHUNKS = 20;      // Batas aman payload L2 (~1.7 MB)
 
 /* ------------------------------------------------------------------------- */
 /* 1. WEB APP ENTRY POINT & HTML INCLUDE                                     */
@@ -54,12 +63,254 @@ function findRowById_(data, idCol0, targetId) {
 /* 2. SPREADSHEET RESOLUTION, MIGRATION & MEMOIZATION                        */
 /* ------------------------------------------------------------------------- */
 
+/**
+ * Mengambil ScriptCache secara aman agar tidak melempar exception pada environment terbatas.
+ * @returns {GoogleAppsScript.Cache.Cache|null}
+ */
+function getScriptCacheSafe_() {
+  try {
+    return (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function')
+      ? CacheService.getScriptCache()
+      : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Mengubah nama sheet menjadi slug cache key yang aman dan bebas tabrakan.
+ * @param {string} sheetName
+ * @returns {string}
+ */
+function encodeSheetCacheSlug_(sheetName) {
+  var clean = String(sheetName || '').trim();
+  var safe = clean.replace(/[^A-Za-z0-9_]/g, '_');
+  if (safe !== clean) {
+    var h = 5381;
+    for (var i = 0; i < clean.length; i++) {
+      h = ((h << 5) + h) + clean.charCodeAt(i);
+      h = h & 0x7fffffff;
+    }
+    safe = safe.slice(0, 40) + '_' + h.toString(36);
+  }
+  return safe;
+}
+
+/**
+ * Menghasilkan token versi cache baru untuk invalidasi O(1) lintas eksekusi.
+ * @returns {string}
+ */
+function nextSheetCacheVersionToken_() {
+  return (new Date().getTime()).toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+/**
+ * Membangun key ScriptCache untuk status verifikasi skema per Spreadsheet ID + SCHEMA_VERSION.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @returns {string}
+ */
+function getSchemaVerifiedCacheKey_(ss) {
+  var ssId = '';
+  try {
+    ssId = (ss && typeof ss.getId === 'function') ? String(ss.getId() || '').trim() : _EXEC_SPREADSHEET_ID;
+  } catch (e) {
+    ssId = _EXEC_SPREADSHEET_ID;
+  }
+  var ver = String((DIGARSARI_CONFIG && DIGARSARI_CONFIG.SCHEMA_VERSION) || '1');
+  return 'SCHEMA_OK_' + ver + '_' + (ssId || 'default');
+}
+
+/**
+ * Menandai bahwa ensureSheetsExist telah terverifikasi pada versi skema aktif.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ */
+function markSchemaVerified_(ss) {
+  _EXEC_SCHEMA_VERIFIED = true;
+  var cache = getScriptCacheSafe_();
+  if (!cache) return;
+  try {
+    cache.put(getSchemaVerifiedCacheKey_(ss), '1', _SHEET_CACHE_VER_TTL_SEC);
+  } catch (e) { }
+}
+
+/**
+ * Memeriksa apakah verifikasi skema database sudah tercatat di L1 atau ScriptCache.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @returns {boolean}
+ */
+function isSchemaVerified_(ss) {
+  if (_EXEC_SCHEMA_VERIFIED) return true;
+  var cache = getScriptCacheSafe_();
+  if (!cache) return false;
+  try {
+    if (cache.get(getSchemaVerifiedCacheKey_(ss)) === '1') {
+      _EXEC_SCHEMA_VERIFIED = true;
+      return true;
+    }
+  } catch (e) { }
+  return false;
+}
+
+/**
+ * Mengambil atau menginisialisasi token versi sheet pada L1 + ScriptCache.
+ * @param {string} safeSlug
+ * @param {GoogleAppsScript.Cache.Cache} cache
+ * @returns {{ver: string, createdFresh: boolean}}
+ */
+function getOrInitSheetVersion_(safeSlug, cache) {
+  if (Object.prototype.hasOwnProperty.call(_EXEC_SHEET_VERSIONS, safeSlug) && _EXEC_SHEET_VERSIONS[safeSlug]) {
+    return { ver: _EXEC_SHEET_VERSIONS[safeSlug], createdFresh: false };
+  }
+  var verKey = 'SCV_' + safeSlug;
+  var existingVer = cache.get(verKey);
+  if (existingVer) {
+    _EXEC_SHEET_VERSIONS[safeSlug] = String(existingVer);
+    return { ver: _EXEC_SHEET_VERSIONS[safeSlug], createdFresh: false };
+  }
+  var freshVer = nextSheetCacheVersionToken_();
+  _EXEC_SHEET_VERSIONS[safeSlug] = freshVer;
+  try {
+    cache.put(verKey, freshVer, _SHEET_CACHE_VER_TTL_SEC);
+  } catch (e) { }
+  return { ver: freshVer, createdFresh: true };
+}
+
+/**
+ * Menyandikan nilai Date di matriks 2D menjadi marker JSON lossless { __d: epochMs }.
+ * @param {Array<Array>} values
+ * @returns {Array<Array>}
+ */
+function encodeSheetMatrixForCache_(values) {
+  if (!Array.isArray(values)) return [];
+  var out = new Array(values.length);
+  for (var r = 0; r < values.length; r++) {
+    var row = values[r];
+    if (!Array.isArray(row)) {
+      out[r] = row;
+      continue;
+    }
+    var encodedRow = new Array(row.length);
+    for (var c = 0; c < row.length; c++) {
+      var cell = row[c];
+      if (cell instanceof Date && !isNaN(cell.getTime())) {
+        encodedRow[c] = { __d: cell.getTime() };
+      } else {
+        encodedRow[c] = cell;
+      }
+    }
+    out[r] = encodedRow;
+  }
+  return out;
+}
+
+/**
+ * Memulihkan marker { __d: epochMs } kembali menjadi instance Date agar kompatibel penuh.
+ * @param {Array<Array>} matrix
+ * @returns {Array<Array>}
+ */
+function decodeSheetMatrixFromCache_(matrix) {
+  if (!Array.isArray(matrix)) return [];
+  for (var r = 0; r < matrix.length; r++) {
+    var row = matrix[r];
+    if (!Array.isArray(row)) continue;
+    for (var c = 0; c < row.length; c++) {
+      var cell = row[c];
+      if (cell && typeof cell === 'object' && typeof cell.__d === 'number') {
+        row[c] = new Date(cell.__d);
+      }
+    }
+  }
+  return matrix;
+}
+
+/**
+ * Membaca nilai sheet 2D dari cache L2 ScriptCache berversi (mendukung multi-chunk).
+ * @param {string} sheetName
+ * @returns {Array<Array>|null}
+ */
+function readSheetValuesFromL2_(sheetName) {
+  var cache = getScriptCacheSafe_();
+  if (!cache) return null;
+  try {
+    var safeSlug = encodeSheetCacheSlug_(sheetName);
+    var verInfo = getOrInitSheetVersion_(safeSlug, cache);
+    if (!verInfo || verInfo.createdFresh || !verInfo.ver) return null;
+
+    var prefix = 'SC2_' + safeSlug + '_' + verInfo.ver + '_';
+    var rawMeta = cache.get(prefix + 'M');
+    if (!rawMeta) return null;
+
+    var meta = JSON.parse(rawMeta);
+    var count = meta && Number(meta.n);
+    if (!count || count < 1 || count > _SHEET_CACHE_MAX_CHUNKS) return null;
+
+    var chunkKeys = [];
+    for (var i = 0; i < count; i++) {
+      chunkKeys.push(prefix + i);
+    }
+    var chunkMap = cache.getAll(chunkKeys);
+    if (!chunkMap) return null;
+
+    var parts = new Array(count);
+    for (var j = 0; j < count; j++) {
+      var piece = chunkMap[prefix + j];
+      if (typeof piece !== 'string') return null;
+      parts[j] = piece;
+    }
+
+    var parsed = JSON.parse(parts.join(''));
+    if (!Array.isArray(parsed)) return null;
+    return decodeSheetMatrixFromCache_(parsed);
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Menulis nilai sheet 2D ke cache L2 ScriptCache dalam potongan aman (<100 KB per key).
+ * @param {string} sheetName
+ * @param {Array<Array>} values
+ * @returns {boolean}
+ */
+function writeSheetValuesToL2_(sheetName, values) {
+  var cache = getScriptCacheSafe_();
+  if (!cache || !Array.isArray(values)) return false;
+  try {
+    var safeSlug = encodeSheetCacheSlug_(sheetName);
+    var verInfo = getOrInitSheetVersion_(safeSlug, cache);
+    var ver = (verInfo && verInfo.ver) ? verInfo.ver : nextSheetCacheVersionToken_();
+    _EXEC_SHEET_VERSIONS[safeSlug] = ver;
+
+    var serialized = JSON.stringify(encodeSheetMatrixForCache_(values));
+    var totalLen = serialized.length;
+    var chunkCount = Math.max(1, Math.ceil(totalLen / _SHEET_CACHE_CHUNK_CHARS));
+    if (chunkCount > _SHEET_CACHE_MAX_CHUNKS) {
+      return false;
+    }
+
+    var prefix = 'SC2_' + safeSlug + '_' + ver + '_';
+    var putMap = {};
+    putMap[prefix + 'M'] = JSON.stringify({ n: chunkCount, t: new Date().getTime() });
+    for (var i = 0; i < chunkCount; i++) {
+      putMap[prefix + i] = serialized.slice(i * _SHEET_CACHE_CHUNK_CHARS, (i + 1) * _SHEET_CACHE_CHUNK_CHARS);
+    }
+
+    cache.putAll(putMap, _SHEET_CACHE_TTL_SEC);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 function getSpreadsheet(forceEnsureSheets) {
   var props = PropertiesService.getScriptProperties();
   var cachedId = String(props.getProperty(DIGARSARI_CONFIG.PROP_SPREADSHEET_ID) || '').trim();
   var ss = null;
+  var newlyCreated = false;
 
-  if (cachedId) {
+  if (_EXEC_SPREADSHEET_OBJ && cachedId && _EXEC_SPREADSHEET_ID === cachedId) {
+    ss = _EXEC_SPREADSHEET_OBJ;
+  } else if (cachedId) {
     try {
       ss = SpreadsheetApp.openById(cachedId);
     } catch (openErr) {
@@ -71,6 +322,8 @@ function getSpreadsheet(forceEnsureSheets) {
     if (!ss) {
       throw new Error('DB_CONNECTION_ERROR: Instance Spreadsheet tidak ditemukan untuk ID: ' + cachedId + '.');
     }
+    _EXEC_SPREADSHEET_OBJ = ss;
+    _EXEC_SPREADSHEET_ID = cachedId;
   }
 
   if (!ss) {
@@ -85,39 +338,99 @@ function getSpreadsheet(forceEnsureSheets) {
       }
       ss = SpreadsheetApp.openById(file.getId());
       props.setProperty(DIGARSARI_CONFIG.PROP_SPREADSHEET_ID, file.getId());
+      _EXEC_SPREADSHEET_OBJ = ss;
+      _EXEC_SPREADSHEET_ID = file.getId();
     } else {
       ss = SpreadsheetApp.create(DIGARSARI_CONFIG.DEFAULT_SPREADSHEET_NAME);
       props.setProperty(DIGARSARI_CONFIG.PROP_SPREADSHEET_ID, ss.getId());
+      _EXEC_SPREADSHEET_OBJ = ss;
+      _EXEC_SPREADSHEET_ID = ss.getId();
+      newlyCreated = true;
       forceEnsureSheets = true;
     }
   }
 
-  if (forceEnsureSheets) {
+  if (forceEnsureSheets && (newlyCreated || !isSchemaVerified_(ss))) {
     ensureSheetsExist(ss);
   }
 
   return ss;
 }
 
-function getSheetValuesCached(ss, sheetName) {
+/**
+ * Mengambil seluruh isi sheet 2D dengan cache dua lapis:
+ * L1 memori per eksekusi -> L2 ScriptCache berversi & terpecah chunk -> Google Sheets.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet|null} ss
+ * @param {string} sheetName
+ * @param {{bypassCache?: boolean}=} options
+ * @returns {Array<Array>}
+ */
+function getSheetValuesCached(ss, sheetName, options) {
   var key = String(sheetName || '').trim();
   if (!key) return [];
-  if (Object.prototype.hasOwnProperty.call(_EXEC_SHEET_VALUES_CACHE, key)) {
-    return _EXEC_SHEET_VALUES_CACHE[key];
+  var bypass = !!(options && options.bypassCache);
+
+  if (!bypass) {
+    if (Object.prototype.hasOwnProperty.call(_EXEC_SHEET_VALUES_CACHE, key)) {
+      return _EXEC_SHEET_VALUES_CACHE[key];
+    }
+    var l2Values = readSheetValuesFromL2_(key);
+    if (l2Values !== null) {
+      _EXEC_SHEET_VALUES_CACHE[key] = l2Values;
+      return l2Values;
+    }
   }
+
   var targetSs = ss || getSpreadsheet(false);
   var sheet = targetSs.getSheetByName(key);
   var values = sheet ? sheet.getDataRange().getValues() : [];
   _EXEC_SHEET_VALUES_CACHE[key] = values;
+  writeSheetValuesToL2_(key, values);
   return values;
 }
 
+/**
+ * Menginvalidasi cache nilai sheet pada L1 dan menaikkan token versi sheet pada L2.
+ * @param {string=} sheetName Kosongkan untuk menginvalidasi seluruh sheet terdaftar.
+ */
 function invalidateSheetCache(sheetName) {
+  var cache = getScriptCacheSafe_();
   if (!sheetName) {
     _EXEC_SHEET_VALUES_CACHE = {};
+    var bulkVerUpdates = {};
+    var seenSlugs = {};
+    var schemaMap = (typeof DIGARSARI_SHEET_SCHEMA !== 'undefined' && DIGARSARI_SHEET_SCHEMA) ? DIGARSARI_SHEET_SCHEMA : {};
+    Object.keys(schemaMap).forEach(function (k) {
+      var def = schemaMap[k];
+      if (!def || !def.sheetName) return;
+      var slug = encodeSheetCacheSlug_(def.sheetName);
+      var tok = nextSheetCacheVersionToken_();
+      _EXEC_SHEET_VERSIONS[slug] = tok;
+      bulkVerUpdates['SCV_' + slug] = tok;
+      seenSlugs[slug] = true;
+    });
+    Object.keys(_EXEC_SHEET_VERSIONS).forEach(function (slug) {
+      if (!seenSlugs[slug]) {
+        var tok = nextSheetCacheVersionToken_();
+        _EXEC_SHEET_VERSIONS[slug] = tok;
+        bulkVerUpdates['SCV_' + slug] = tok;
+      }
+    });
+    if (cache && Object.keys(bulkVerUpdates).length > 0) {
+      try { cache.putAll(bulkVerUpdates, _SHEET_CACHE_VER_TTL_SEC); } catch (e) { }
+    }
     return;
   }
-  delete _EXEC_SHEET_VALUES_CACHE[String(sheetName).trim()];
+
+  var key = String(sheetName).trim();
+  if (!key) return;
+  delete _EXEC_SHEET_VALUES_CACHE[key];
+  var singleSlug = encodeSheetCacheSlug_(key);
+  var nextVer = nextSheetCacheVersionToken_();
+  _EXEC_SHEET_VERSIONS[singleSlug] = nextVer;
+  if (cache) {
+    try { cache.put('SCV_' + singleSlug, nextVer, _SHEET_CACHE_VER_TTL_SEC); } catch (e) { }
+  }
 }
 
 function generateInitialOneTimePassword_() {
@@ -264,13 +577,13 @@ function ensureSheetsExist(ss) {
     }
     if (changedCfg) invalidateSheetCache('CONFIG');
   }
+  markSchemaVerified_(targetSs);
 }
 
 function getConfigBackend() {
   var cfg = { KODE_DESA: DIGARSARI_CONFIG.DEFAULT_KODE_DESA };
   try {
-    var ss = getSpreadsheet(false);
-    var data = getSheetValuesCached(ss, 'CONFIG');
+    var data = getSheetValuesCached(null, 'CONFIG');
     for (var i = 1; i < data.length; i++) {
       var k = String(data[i][0] || '').trim();
       if (k) cfg[k] = String(data[i][1] || '').trim();
@@ -371,8 +684,7 @@ function getKodeKlasifikasiBackend(groupFilter, includeInactive) {
   var items = [];
 
   try {
-    var ss = getSpreadsheet(false);
-    var data = getSheetValuesCached(ss, 'KLASIFIKASI_ARSIP');
+    var data = getSheetValuesCached(null, 'KLASIFIKASI_ARSIP');
     if (Array.isArray(data) && data.length > 1) {
       var headers = data[0];
       var cols = resolveSheetColumnMap0('KLASIFIKASI_ARSIP', headers);
@@ -978,6 +1290,36 @@ function sanitizeSheetText(val, maxLen) {
   return str;
 }
 
+/**
+ * Sanitasi HTML naskah template surat di sisi server (defense-in-depth):
+ * menghapus tag eksekusi, atribut event handler (on*), dan URI/CSS berbahaya.
+ */
+function sanitizeTemplateHtmlServer_(rawHtml) {
+  var html = String(rawHtml === null || rawHtml === undefined ? '' : rawHtml).trim();
+  if (!html) return '';
+
+  var prev;
+  do {
+    prev = html;
+    html = html
+      .replace(/<\s*(script|style|iframe|object|embed|svg|math|noscript|template|textarea|title)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+      .replace(/<\s*\/?\s*(script|style|iframe|object|embed|svg|math|noscript|template|textarea|title|form|input|button|select|option|link|meta|base)\b[^>]*>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  } while (html !== prev);
+
+  html = html.replace(/<([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, function (_, tagName, attrs) {
+    var cleanAttrs = String(attrs || '')
+      .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s+(?:srcdoc|formaction|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(?:javascript|vbscript)\s*:/gi, '')
+      .replace(/data\s*:\s*text\/html/gi, '')
+      .replace(/expression\s*\(/gi, '');
+    return '<' + tagName + cleanAttrs + '>';
+  });
+
+  return html.trim();
+}
+
 function parseJsonSafe(raw, fallback) {
   var defVal = fallback !== undefined ? fallback : {};
   if (!raw) return defVal;
@@ -1087,6 +1429,96 @@ function formatDateSafe(val) {
   var d = (val instanceof Date) ? val : new Date(val);
   if (isNaN(d.getTime())) return String(val);
   return Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Jakarta', 'dd-MM-yyyy HH:mm:ss');
+}
+
+/**
+ * Mengubah angka bulan (1-12) menjadi format Romawi standar naskah dinas.
+ * @param {number|string} monthNum
+ * @returns {string}
+ */
+function toRomanMonth(monthNum) {
+  var romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  var m = parseInt(monthNum, 10);
+  return (m >= 1 && m <= 12) ? romans[m - 1] : 'I';
+}
+
+/**
+ * Memformat tanggal (Date/ISO/YYYY-MM-DD) menjadi format Indonesia (mis. "29 November 2026" atau "01 Desember 2026").
+ * @param {*} val
+ * @param {{padDay?: boolean}=} options
+ * @returns {string}
+ */
+function formatTanggalIndo(val, options) {
+  var clean = formatDateYMD(val);
+  if (!clean) return '';
+  var parts = clean.split('-');
+  if (parts.length !== 3) return clean;
+  var yr = parseInt(parts[0], 10);
+  var mo = parseInt(parts[1], 10);
+  var dy = parseInt(parts[2], 10);
+  if (isNaN(yr) || isNaN(mo) || isNaN(dy)) return clean;
+  var bulanNama = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+  var namaBulan = (mo >= 1 && mo <= 12) ? bulanNama[mo - 1] : parts[1];
+  var dayStr = (options && options.padDay) ? ('00' + dy).slice(-2) : String(dy);
+  return dayStr + ' ' + namaBulan + ' ' + yr;
+}
+
+/**
+ * Menormalkan teks alamat untuk deteksi duplikasi (huruf kecil, tanpa tanda baca, dan tanpa nol di depan angka RT/RW).
+ * @param {*} raw
+ * @returns {string}
+ */
+function normalizeAlamatCmp_(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[,./-]+/g, ' ')
+    .replace(/\bdsn\b/g, 'dusun')
+    .replace(/\b(rt|rw)\s*0*(\d+)\b/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Membakukan alamat menjadi format "Dusun ... RT ... RW ..." dan mencegah duplikasi dengan kolom ALAMAT.
+ * @param {*} rawAlamat
+ * @param {*} rt
+ * @param {*} rw
+ * @param {*} dusun
+ * @returns {string}
+ */
+function formatAlamatDusunRtRw(rawAlamat, rt, rw, dusun) {
+  var alamatClean = String(rawAlamat || '').replace(/\s+/g, ' ').trim();
+  var dusunClean = String(dusun || '').replace(/\s+/g, ' ').trim();
+  var rtClean = String(rt || '').replace(/\s+/g, ' ').trim();
+  var rwClean = String(rw || '').replace(/\s+/g, ' ').trim();
+
+  var dusunPart = '';
+  if (dusunClean) {
+    dusunPart = /^(dusun|dsn\.?)\b/i.test(dusunClean)
+      ? ('Dusun ' + dusunClean.replace(/^(dusun|dsn\.?)\s*/i, '').trim())
+      : ('Dusun ' + dusunClean);
+  }
+  var rtPart = '';
+  if (rtClean && rtClean !== '-') {
+    rtPart = /^rt\b/i.test(rtClean) ? ('RT ' + rtClean.replace(/^rt\s*/i, '').trim()) : ('RT ' + rtClean);
+  }
+  var rwPart = '';
+  if (rwClean && rwClean !== '-') {
+    rwPart = /^rw\b/i.test(rwClean) ? ('RW ' + rwClean.replace(/^rw\s*/i, '').trim()) : ('RW ' + rwClean);
+  }
+
+  var wilayahStr = [dusunPart, rtPart, rwPart].filter(Boolean).join(' ');
+  if (!alamatClean) return wilayahStr;
+  if (!wilayahStr) return alamatClean;
+
+  var normAlamat = normalizeAlamatCmp_(alamatClean);
+  var normWilayah = normalizeAlamatCmp_(wilayahStr);
+  if (normAlamat === normWilayah) return wilayahStr;
+  if (normAlamat.indexOf(normWilayah) !== -1) return alamatClean;
+  return alamatClean + ', ' + wilayahStr;
 }
 
 function resolveSafeNextNoUrut(sheet, yearStr, dateColIndex, noUrutColIndex, requestedNo) {

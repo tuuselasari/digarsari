@@ -1,0 +1,1440 @@
+<!-- ========================================================================= -->
+<!-- DIGARSARI — persuratan.js (Controller fe.06_Persuratan.html)             -->
+<!-- Desa Selasari, Kec. Parigi, Kab. Pangandaran (Kode Desa: 01.2006)        -->
+<!-- Registrasi & Edit Terpadu: Arsip, Produk Hukum, Keterangan & Mutasi      -->
+<!-- ========================================================================= -->
+<script>
+(function () {
+  'use strict';
+
+  var JENIS_SEGMENT_MAP = {
+    PERATURAN_DESA: 'Perdes',
+    PERKADES: 'Perkades',
+    KEPUTUSAN_KADES: 'Kpts',
+    LEMBARAN_DESA: 'LD',
+    BERITA_DESA: 'BD'
+  };
+
+  var DEFAULT_KLAS_BY_JENIS = {
+    PERATURAN_DESA: '100.3.1',
+    PERKADES: '100.3.1.1',
+    KEPUTUSAN_KADES: '100.3.2',
+    LEMBARAN_DESA: '100.3.4',
+    BERITA_DESA: '100.3.4'
+  };
+
+  var MUTASI_TYPES = ['KELAHIRAN', 'KEMATIAN', 'PINDAH', 'DATANG'];
+
+  function normalizeKlasifikasiItem(it, idx) {
+    if (!it || typeof it !== 'object') return null;
+    var code = String(it.code || it.kode || '').trim();
+    if (!code) return null;
+    var uraian = String(it.uraian || '').trim();
+    var label = String(it.label || '').trim();
+    if (!label) {
+      label = uraian ? (code + ' — ' + uraian) : code;
+    }
+    return {
+      id: it.id || ('KLS-' + idx),
+      code: code,
+      label: label,
+      ref: String(it.ref || it.rujukan || '').trim()
+    };
+  }
+
+  function normalizeJenisProduk(raw) {
+    var j = String(raw || 'PERATURAN_DESA').trim().toUpperCase();
+    if (j === 'PERDES') return 'PERATURAN_DESA';
+    if (j === 'PERATURAN_KEPALA_DESA') return 'PERKADES';
+    if (j === 'KEPUTUSAN_KEPALA_DESA' || j === 'KPTS') return 'KEPUTUSAN_KADES';
+    return j;
+  }
+
+  function normalizeMutasiType(raw) {
+    var t = String(raw || 'KELAHIRAN').trim().toUpperCase();
+    return MUTASI_TYPES.indexOf(t) !== -1 ? t : 'KELAHIRAN';
+  }
+
+  function padNoUrut3(raw) {
+    var digits = String(raw || '').replace(/[^0-9]/g, '');
+    if (!digits) return '001';
+    return ('000' + digits).slice(-3);
+  }
+
+  function genReqId(prefix) {
+    return window.DIGARSARI_UTILS.generateRequestId(prefix);
+  }
+
+  function parseSchemaFieldsSafe(rawSchema) {
+    return window.DIGARSARI_UTILS.parseSchemaFieldsSafe(rawSchema);
+  }
+
+  function fallbackRoleGuardCheck(statusKey, store) {
+    var role = String((store && store.user && store.user.role) || '').trim().toUpperCase();
+    if (!role) return false;
+    var policy = (typeof window.GATEWAY_POLICY_ !== 'undefined' && window.GATEWAY_POLICY_)
+      ? window.GATEWAY_POLICY_
+      : null;
+    var guards = (policy && policy.ROLE_GUARDS) ? policy.ROLE_GUARDS : null;
+    if (guards) {
+      if (statusKey && Array.isArray(guards['regulasi:status:' + statusKey]) && guards['regulasi:status:' + statusKey].length > 0) {
+        return guards['regulasi:status:' + statusKey].map(function (r) { return String(r).trim().toUpperCase(); }).indexOf(role) !== -1;
+      }
+      if (!statusKey && Array.isArray(guards['regulasi:save']) && guards['regulasi:save'].length > 0) {
+        return guards['regulasi:save'].map(function (r) { return String(r).trim().toUpperCase(); }).indexOf(role) !== -1;
+      }
+    }
+    if (!statusKey || statusKey === 'DRAFT') {
+      return ['ADMIN', 'SEKDES', 'KADES', 'KAUR'].indexOf(role) !== -1;
+    }
+    return ['ADMIN', 'SEKDES', 'KADES'].indexOf(role) !== -1;
+  }
+
+  window.inputArsipModule = function () {
+    var todayStr = new Date().toISOString().split('T')[0];
+
+    return {
+      activeInputTab: 'ARSIP', // 'ARSIP' | 'REGULASI' | 'KETERANGAN' | 'MUTASI'
+      hasDisposisi: false,
+      selectedDisposisiPegawai: '',
+      klasifikasiSearch: '',
+      regulasiKlasifikasiSearch: '',
+      localKlasifikasiList: [],
+      keteranganTemplates: [],
+      keteranganLookup: { query: '', loading: false, matches: [] },
+      keteranganLastNoInfo: 'Penomoran otomatis: {klasifikasi}/{urut}-Ket./01.2006/{tahun}',
+      mutasiLookup: { query: '', target: 'SUBJEK', loading: false, matches: [] },
+      mutasiLastNoInfo: 'Register Mutasi Kependudukan (Permendagri 47/2016 & 109/2019)',
+      fallbackKlasifikasiOptions: [
+        { code: 'TU.01.02', label: 'TU.01.02 — Pengurusan Surat Keluar', ref: 'Perbup Pangandaran 35.A/2018' },
+        { code: 'MD.01.02.01', label: 'MD.01.02.01 — Pembinaan Administrasi Pemerintahan Desa', ref: 'Perbup Pangandaran 35.A/2018' },
+        { code: '100.3.1', label: '100.3.1 — Peraturan Desa', ref: 'Permendagri 47/2016' },
+        { code: '100.3.1.1', label: '100.3.1.1 — Peraturan Kepala Desa', ref: 'Permendagri 47/2016' },
+        { code: '100.3.2', label: '100.3.2 — Keputusan Kepala Desa', ref: 'Permendagri 47/2016' },
+        { code: '100.3.4', label: '100.3.4 — Lembaran Desa & Berita Desa', ref: 'Permendagri 47/2016' }
+      ],
+      form: {
+        id: '',
+        tipe_arsip: 'MASUK',
+        no_urut: '',
+        kode_klasifikasi: '',
+        sifat_surat: 'B',
+        kategori: 'BIASA',
+        tgl_utama: todayStr,
+        no_surat: '',
+        tgl_surat: todayStr,
+        pihak: '',
+        ringkasan: '',
+        keterangan: '',
+        drive_file_id: '',
+        drive_file_name: '',
+        pengunggah: '',
+        expected_updated_at: '',
+        metadata_khusus: {
+          tgl_acara: '',
+          waktu_acara: '',
+          tempat_acara: '',
+          agenda_acara: '',
+          disposisi_ke: '',
+          disposisi: { sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }
+        }
+      },
+      regulasiForm: {
+        id: '',
+        expected_updated_at: '',
+        jenis_produk: 'PERATURAN_DESA',
+        kode_klasifikasi: '100.3.1',
+        no_urut: '001',
+        nomor_dokumen: '',
+        status_hukum: 'DRAFT',
+        tgl_penetapan: todayStr,
+        tgl_kesepakatan_bpd: '',
+        no_tgl_dilaporkan: '',
+        judul_tentang: '',
+        ringkasan: '',
+        jenis_pengundangan: 'NONE',
+        nomor_lembaran_berita: '',
+        tgl_pengundangan: '',
+        relasi_produk_id: '',
+        relasi_nomor_dokumen: '',
+        file_utama_id: '',
+        file_utama_url: '',
+        ket: '',
+        catatan_status: ''
+      },
+      keteranganForm: {
+        id: '',
+        expected_updated_at: '',
+        no_urut: '',
+        no_surat: '',
+        kode_jenis: 'SK_DOMISILI',
+        jenis_keterangan: 'Surat Keterangan Domisili',
+        template_id: '',
+        template_versi: '1.0',
+        kode_klasifikasi: '400.12.1',
+        tgl_surat: todayStr,
+        penduduk_id: '',
+        pemohon_nama: '',
+        pemohon_nik: '',
+        pemohon_nik_masked: '',
+        pemohon_ttl: '',
+        pemohon_jk: '',
+        pemohon_pekerjaan: '',
+        pemohon_alamat: '',
+        data_tambahan: {},
+        keperluan: '',
+        ttd_delegasi: 'KADES',
+        diperiksa_oleh: ''
+      },
+      mutasiForm: {
+        id: '',
+        expected_updated_at: '',
+        type: 'KELAHIRAN',
+        tgl_pencatatan: todayStr,
+        status_proses: 'DIPROSES',
+        no_pengantar_desa: '',
+        nama_anak: '',
+        jenis_kelamin: 'Laki-laki',
+        tgl_lahir: '',
+        pukul_lahir: '',
+        tempat_kelahiran: '',
+        ayah_nama: '',
+        ayah_nik: '',
+        ayah_nik_masked: '',
+        ibu_nama: '',
+        ibu_nik: '',
+        ibu_nik_masked: '',
+        nama_jenazah: '',
+        nik: '',
+        nik_masked: '',
+        tgl_meninggal: '',
+        tempat_meninggal: '',
+        sebab_kematian: '',
+        alamat_terakhir: '',
+        pemohon_nama: '',
+        pemohon_nik: '',
+        pemohon_nik_masked: '',
+        tgl_rencana_pindah: '',
+        jumlah_pindah: 1,
+        alamat_asal: '',
+        dusun_asal: '',
+        desa_tujuan: '',
+        kec_tujuan: '',
+        kab_tujuan: '',
+        alasan_pindah: '',
+        tgl_kedatangan: '',
+        jumlah_datang: 1,
+        desa_asal: '',
+        kec_asal: '',
+        kab_asal: '',
+        no_skp_asal: '',
+        alamat_tujuan: '',
+        dusun_tujuan: '',
+        pelapor_nama: '',
+        pelapor_nik: '',
+        pelapor_nik_masked: '',
+        pelapor_hubungan: ''
+      },
+      lastNoInfo: 'Memuat nomor terakhir...',
+      regulasiLastNoInfo: 'Format: {klasifikasi}/{no_urut}/{Jenis}/{kode_desa}/{tahun}',
+      uploadFileObj: null,
+      submitting: false,
+
+      get isEditingAny() {
+        if (this.activeInputTab === 'REGULASI') return Boolean(this.regulasiForm && this.regulasiForm.id);
+        if (this.activeInputTab === 'KETERANGAN') return Boolean(this.keteranganForm && this.keteranganForm.id);
+        if (this.activeInputTab === 'MUTASI') return Boolean(this.mutasiForm && this.mutasiForm.id);
+        return Boolean(this.form && this.form.id);
+      },
+
+      get activeHeaderTitle() {
+        if (this.activeInputTab === 'REGULASI') {
+          return this.regulasiForm.id ? 'Edit Produk Hukum Desa' : 'Registrasi Produk Hukum Desa';
+        }
+        if (this.activeInputTab === 'KETERANGAN') {
+          return this.keteranganForm.id ? 'Perbarui Surat Keterangan' : 'Buat Surat Keterangan Baru';
+        }
+        if (this.activeInputTab === 'MUTASI') {
+          return (this.mutasiForm && this.mutasiForm.id ? 'Perbarui Register ' : 'Catat Register ') + this.mutasiTypeLabel(this.mutasiForm.type);
+        }
+        return this.form.id ? 'Edit Dokumen Arsip' : 'Registrasi Arsip Administrasi Baru';
+      },
+
+      get activeHeaderSubtitle() {
+        if (this.activeInputTab === 'REGULASI') return this.regulasiLastNoInfo;
+        if (this.activeInputTab === 'KETERANGAN') return this.keteranganLastNoInfo;
+        if (this.activeInputTab === 'MUTASI') return this.mutasiLastNoInfo;
+        return this.lastNoInfo;
+      },
+
+      get isKeputusanKades() {
+        return normalizeJenisProduk(this.regulasiForm && this.regulasiForm.jenis_produk) === 'KEPUTUSAN_KADES';
+      },
+
+      get canAccessRegulasiTab() {
+        var store = this.$store && this.$store.app;
+        if (window.DIGARSARI_REGULASI_GUARD && typeof window.DIGARSARI_REGULASI_GUARD.canAccessInputTab === 'function') {
+          return Boolean(window.DIGARSARI_REGULASI_GUARD.canAccessInputTab(store));
+        }
+        return fallbackRoleGuardCheck('', store);
+      },
+
+      get canAccessKeteranganTab() {
+        var store = this.$store && this.$store.app;
+        if (!store || !store.user) return false;
+        if (typeof store.canOperateService !== 'undefined') return Boolean(store.canOperateService);
+        var role = String(store.user.role || '').trim().toUpperCase();
+        return ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI', 'STAF', 'KADUS'].indexOf(role) !== -1;
+      },
+
+      get canAccessMutasiTab() {
+        return this.canAccessKeteranganTab;
+      },
+
+      canSetRegulasiStatus: function (status) {
+        var store = this.$store && this.$store.app;
+        if (window.DIGARSARI_REGULASI_GUARD && typeof window.DIGARSARI_REGULASI_GUARD.canSetStatus === 'function') {
+          return Boolean(window.DIGARSARI_REGULASI_GUARD.canSetStatus(status, store));
+        }
+        return fallbackRoleGuardCheck(status, store);
+      },
+
+      get activeKeteranganSchemaFields() {
+        var kode = String((this.keteranganForm && this.keteranganForm.kode_jenis) || '').toUpperCase();
+        var found = (this.keteranganTemplates || []).find(function (t) {
+          return String(t.kode_jenis || '').toUpperCase() === kode;
+        });
+        return found ? parseSchemaFieldsSafe(found.schema_fields !== undefined ? found.schema_fields : found.SCHEMA_FIELD_JSON) : [];
+      },
+
+      get klasifikasiOptions() {
+        var store = this.$store && this.$store.app;
+        var raw = (store && Array.isArray(store.klasifikasiCatalog) && store.klasifikasiCatalog.length > 0)
+          ? store.klasifikasiCatalog
+          : ((store && Array.isArray(store.klasifikasiList) && store.klasifikasiList.length > 0)
+            ? store.klasifikasiList
+            : this.localKlasifikasiList);
+        var normalized = (raw || []).map(normalizeKlasifikasiItem).filter(Boolean);
+        return normalized.length > 0 ? normalized : this.fallbackKlasifikasiOptions;
+      },
+
+      get isSuratMasuk() {
+        var t = String((this.form && this.form.tipe_arsip) || 'MASUK').trim().toUpperCase();
+        return t !== 'KELUAR' && t !== 'BERITA_ACARA';
+      },
+
+      get showKlasifikasiBox() {
+        var t = String((this.form && this.form.tipe_arsip) || 'MASUK').trim().toUpperCase();
+        return t === 'KELUAR' || t === 'BERITA_ACARA';
+      },
+
+      get kodeDesaAktif() {
+        var cfg = (this.$store && this.$store.app && this.$store.app.config) ? this.$store.app.config : {};
+        return String(cfg.KODE_DESA || '01.2006').trim() || '01.2006';
+      },
+
+      get filteredKlasifikasiOptions() {
+        var q = String(this.klasifikasiSearch || '').trim().toLowerCase();
+        var baseList = this.klasifikasiOptions.slice();
+        var currentCode = String(this.form.kode_klasifikasi || '').trim();
+        if (currentCode && !baseList.some(function (it) { return it.code === currentCode; })) {
+          baseList.unshift({ code: currentCode, label: currentCode + ' — Kode Kustom / Tersimpan', ref: 'Input Manual' });
+        }
+        if (!q) return baseList;
+        return baseList.filter(function (it) {
+          return (it.code + ' ' + it.label + ' ' + (it.ref || '')).toLowerCase().indexOf(q) !== -1;
+        });
+      },
+
+      get filteredRegulasiKlasifikasiOptions() {
+        var q = String(this.regulasiKlasifikasiSearch || '').trim().toLowerCase();
+        var baseList = this.klasifikasiOptions.slice();
+        var currentCode = String((this.regulasiForm && this.regulasiForm.kode_klasifikasi) || '').trim();
+        if (currentCode && !baseList.some(function (it) { return it.code === currentCode; })) {
+          baseList.unshift({ code: currentCode, label: currentCode + ' — Kode Kustom / Tersimpan', ref: 'Input Manual' });
+        }
+        if (!q) return baseList;
+        return baseList.filter(function (it) {
+          return (it.code + ' ' + it.label + ' ' + (it.ref || '')).toLowerCase().indexOf(q) !== -1;
+        });
+      },
+
+      get canEditCurrentDoc() {
+        if (!this.form.id) return Boolean(this.$store && this.$store.app && this.$store.app.canMutate);
+        return Boolean(this.$store && this.$store.app && this.$store.app.isOwnerOrPrivileged(this.form.pengunggah, false));
+      },
+
+      get pegawaiOptions() {
+        var list = (this.$store && this.$store.app && Array.isArray(this.$store.app.pegawaiList)) ? this.$store.app.pegawaiList : [];
+        return list.map(function (p) {
+          var nama = String(p.nama || p.nama_pegawai || '').trim();
+          var jabatan = String(p.jabatan || '').trim();
+          if (!nama) return '';
+          return jabatan ? (nama + ' (' + jabatan + ')') : nama;
+        }).filter(Boolean);
+      },
+
+      init: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        this.loadKlasifikasiCatalog();
+        this.loadKeteranganTemplates();
+
+        window.addEventListener('digarsari:new-dokumen', function (e) {
+          var tipe = (e.detail && e.detail.tipe) ? e.detail.tipe : 'MASUK';
+          self.activeInputTab = 'ARSIP';
+          self.resetForm(tipe);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:edit-dokumen', function (e) {
+          if (e.detail) {
+            self.activeInputTab = 'ARSIP';
+            self.loadForEdit(e.detail);
+            if (store) store.navTo('input-arsip');
+          }
+        });
+
+        window.addEventListener('digarsari:new-regulasi', function (e) {
+          if (!self.canAccessRegulasiTab) return;
+          self.activeInputTab = 'REGULASI';
+          self.resetRegulasiForm(e && e.detail && e.detail.jenis_produk);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:edit-regulasi', function (e) {
+          if (!self.canAccessRegulasiTab || !e || !e.detail) return;
+          self.activeInputTab = 'REGULASI';
+          self.loadRegulasiForEdit(e.detail);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:new-keterangan', function (e) {
+          if (!self.canAccessKeteranganTab) return;
+          self.activeInputTab = 'KETERANGAN';
+          self.resetKeteranganForm(e && e.detail && e.detail.kode_jenis);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:edit-keterangan', function (e) {
+          if (!self.canAccessKeteranganTab || !e || !e.detail) return;
+          self.activeInputTab = 'KETERANGAN';
+          self.loadKeteranganForEdit(e.detail);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:new-mutasi', function (e) {
+          if (!self.canAccessMutasiTab) return;
+          var mType = e && e.detail && e.detail.type;
+          self.activeInputTab = 'MUTASI';
+          self.resetMutasiForm(mType);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:edit-mutasi', function (e) {
+          if (!self.canAccessMutasiTab || !e || !e.detail) return;
+          var detail = e.detail;
+          self.activeInputTab = 'MUTASI';
+          self.loadMutasiForEdit(detail.item || detail, detail.type);
+          if (store) store.navTo('input-arsip');
+        });
+
+        window.addEventListener('digarsari:klasifikasi-updated', function (e) {
+          if (e && Array.isArray(e.detail)) {
+            self.localKlasifikasiList = e.detail;
+          }
+        });
+
+        this.$watch('$store.app.user', function (u) {
+          if (u && store && !store.canMutate && self.activeInputTab === 'ARSIP') {
+            self.activeInputTab = self.canAccessKeteranganTab ? 'KETERANGAN' : (self.canAccessRegulasiTab ? 'REGULASI' : 'ARSIP');
+          }
+        });
+
+        this.fetchNextMetadata();
+      },
+
+      switchToArsipTab: function (tipe) {
+        if (this.$store && this.$store.app && !this.$store.app.canMutate) return;
+        this.activeInputTab = 'ARSIP';
+        this.onTipeArsipChange(tipe);
+      },
+
+      switchToRegulasiTab: function () {
+        if (!this.canAccessRegulasiTab) return;
+        this.activeInputTab = 'REGULASI';
+        if (!this.regulasiForm.id && !this.regulasiForm.nomor_dokumen) {
+          this.resetRegulasiForm(this.regulasiForm.jenis_produk);
+        }
+      },
+
+      switchToKeteranganTab: function () {
+        if (!this.canAccessKeteranganTab) return;
+        this.activeInputTab = 'KETERANGAN';
+        if (this.keteranganTemplates.length === 0) {
+          this.loadKeteranganTemplates(true);
+        } else if (!this.keteranganForm.id && !this.keteranganForm.pemohon_nama) {
+          this.resetKeteranganForm(this.keteranganForm.kode_jenis);
+        }
+      },
+
+      switchToMutasiTab: function (mutasiType) {
+        if (!this.canAccessMutasiTab) return;
+        this.activeInputTab = 'MUTASI';
+        if (!this.mutasiForm.id) {
+          this.resetMutasiForm(mutasiType || this.mutasiForm.type || 'KELAHIRAN');
+        } else if (mutasiType) {
+          this.onMutasiTypeChange(mutasiType);
+        }
+      },
+
+      /* --- Helper Mutasi Kependudukan Terpadu di Form Input Arsip --- */
+      mutasiTypeLabel: function (t) {
+        switch (normalizeMutasiType(t)) {
+          case 'KELAHIRAN': return 'Kelahiran';
+          case 'KEMATIAN': return 'Kematian';
+          case 'PINDAH': return 'Pindah Penduduk';
+          case 'DATANG': return 'Kedatangan Penduduk';
+          default: return 'Mutasi';
+        }
+      },
+
+      defaultMutasiFormData: function (mutasiType) {
+        var store = this.$store && this.$store.app;
+        var yr = String((store && store.selectedYear) || new Date().getFullYear());
+        var defaultDate = todayStr.indexOf(yr) === 0 ? todayStr : (yr + '-01-02');
+        var normType = normalizeMutasiType(mutasiType);
+        return {
+          id: '',
+          expected_updated_at: '',
+          type: normType,
+          tgl_pencatatan: defaultDate,
+          status_proses: 'DIPROSES',
+          no_pengantar_desa: '',
+          nama_anak: '',
+          jenis_kelamin: 'Laki-laki',
+          tgl_lahir: '',
+          pukul_lahir: '',
+          tempat_kelahiran: '',
+          ayah_nama: '',
+          ayah_nik: '',
+          ayah_nik_masked: '',
+          ibu_nama: '',
+          ibu_nik: '',
+          ibu_nik_masked: '',
+          nama_jenazah: '',
+          nik: '',
+          nik_masked: '',
+          tgl_meninggal: '',
+          tempat_meninggal: '',
+          sebab_kematian: '',
+          alamat_terakhir: '',
+          pemohon_nama: '',
+          pemohon_nik: '',
+          pemohon_nik_masked: '',
+          tgl_rencana_pindah: '',
+          jumlah_pindah: 1,
+          alamat_asal: '',
+          dusun_asal: '',
+          desa_tujuan: '',
+          kec_tujuan: '',
+          kab_tujuan: '',
+          alasan_pindah: '',
+          tgl_kedatangan: '',
+          jumlah_datang: 1,
+          desa_asal: '',
+          kec_asal: '',
+          kab_asal: '',
+          no_skp_asal: '',
+          alamat_tujuan: '',
+          dusun_tujuan: '',
+          pelapor_nama: '',
+          pelapor_nik: '',
+          pelapor_nik_masked: '',
+          pelapor_hubungan: ''
+        };
+      },
+
+      resetMutasiForm: function (mutasiType) {
+        var normType = normalizeMutasiType(mutasiType || (this.mutasiForm && this.mutasiForm.type) || 'KELAHIRAN');
+        this.mutasiLookup = { query: '', target: 'SUBJEK', loading: false, matches: [] };
+        this.mutasiForm = this.defaultMutasiFormData(normType);
+        this.mutasiLastNoInfo = 'Register ' + this.mutasiTypeLabel(normType) + ' — Penomoran otomatis saat disimpan';
+      },
+
+      onMutasiTypeChange: function (newType) {
+        var normType = normalizeMutasiType(newType || (this.mutasiForm && this.mutasiForm.type));
+        this.mutasiForm.type = normType;
+        if (this.mutasiLookup.target !== 'SUBJEK' && this.mutasiLookup.target !== 'PELAPOR' && normType !== 'KELAHIRAN') {
+          this.mutasiLookup.target = 'SUBJEK';
+        }
+        if (!this.mutasiForm.id) {
+          this.mutasiLastNoInfo = 'Register ' + this.mutasiTypeLabel(normType) + ' — Penomoran otomatis saat disimpan';
+        }
+      },
+
+      loadMutasiForEdit: function (item, explicitType) {
+        if (!item) return;
+        var normType = normalizeMutasiType(explicitType || item.type || this.mutasiForm.type);
+        var base = this.defaultMutasiFormData(normType);
+        this.mutasiLookup = { query: '', target: 'SUBJEK', loading: false, matches: [] };
+        this.mutasiForm = Object.assign(base, item, {
+          id: item.id || '',
+          expected_updated_at: item.updated_stamp || '',
+          type: normType,
+          pemohon_nik: '',
+          ayah_nik: '',
+          ibu_nik: '',
+          nik: '',
+          pelapor_nik: ''
+        });
+        this.mutasiLastNoInfo = 'Mode Edit Register: ' + (item.no_register || String(item.id || '').substring(0, 8));
+      },
+
+      searchMutasiPenduduk: async function (targetRole) {
+        var store = this.$store && this.$store.app;
+        this.mutasiLookup.target = targetRole || this.mutasiLookup.target || 'SUBJEK';
+        var q = String(this.mutasiLookup.query || '').trim();
+        if (!q) return;
+        this.mutasiLookup.loading = true;
+        this.mutasiLookup.matches = [];
+        try {
+          var res = await window.callApi('keterangan:lookupPenduduk', { q: q }, { silent: true });
+          if (res && res.success && Array.isArray(res.matches)) {
+            this.mutasiLookup.matches = res.matches;
+            if (res.matches.length === 0 && store) {
+              store.notify('Data warga tidak ditemukan pada buku induk penduduk.', 'warning');
+            }
+          }
+        } catch (err) {
+          if (store) store.notify((err && err.message) || 'Gagal mencari data penduduk.', 'error');
+        } finally {
+          this.mutasiLookup.loading = false;
+        }
+      },
+
+      applyMutasiPendudukMatch: function (m) {
+        var store = this.$store && this.$store.app;
+        if (!m) return;
+        var target = String(this.mutasiLookup.target || 'SUBJEK').toUpperCase();
+        var activeT = normalizeMutasiType(this.mutasiForm.type);
+        var tmptLahirOnly = '';
+        if (m.ttl && m.ttl.indexOf(',') !== -1) {
+          tmptLahirOnly = String(m.ttl.split(',')[0] || '').trim();
+        }
+
+        if (target === 'AYAH') {
+          this.mutasiForm.ayah_nama = m.nama_lengkap || '';
+          this.mutasiForm.ayah_nik = m.nik_plain || '';
+          this.mutasiForm.ayah_nik_masked = m.nik_masked || '';
+        } else if (target === 'IBU') {
+          this.mutasiForm.ibu_nama = m.nama_lengkap || '';
+          this.mutasiForm.ibu_nik = m.nik_plain || '';
+          this.mutasiForm.ibu_nik_masked = m.nik_masked || '';
+        } else if (target === 'PELAPOR') {
+          this.mutasiForm.pelapor_nama = m.nama_lengkap || '';
+          this.mutasiForm.pelapor_nik = m.nik_plain || '';
+          this.mutasiForm.pelapor_nik_masked = m.nik_masked || '';
+        } else {
+          if (activeT === 'KEMATIAN') {
+            this.mutasiForm.nama_jenazah = m.nama_lengkap || '';
+            this.mutasiForm.nik = m.nik_plain || '';
+            this.mutasiForm.nik_masked = m.nik_masked || '';
+            this.mutasiForm.jenis_kelamin = m.jenis_kelamin || 'Laki-laki';
+            this.mutasiForm.alamat_terakhir = m.alamat || '';
+            if (tmptLahirOnly && !this.mutasiForm.tempat_meninggal) {
+              this.mutasiForm.tempat_meninggal = tmptLahirOnly;
+            }
+          } else {
+            this.mutasiForm.pemohon_nama = m.nama_lengkap || '';
+            this.mutasiForm.pemohon_nik = m.nik_plain || '';
+            this.mutasiForm.pemohon_nik_masked = m.nik_masked || '';
+            this.mutasiForm.jenis_kelamin = m.jenis_kelamin || 'Laki-laki';
+            if (activeT === 'PINDAH') {
+              this.mutasiForm.alamat_asal = m.alamat || '';
+            } else if (activeT === 'DATANG') {
+              this.mutasiForm.alamat_tujuan = m.alamat || '';
+            }
+          }
+        }
+
+        this.mutasiLookup.matches = [];
+        if (store) {
+          store.notify('Data & NIK penduduk (' + m.nama_lengkap + ') berhasil diterapkan.', 'success');
+        }
+      },
+
+      submitMutasiDokumen: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.canAccessMutasiTab) {
+          if (store) store.notify('Akses Ditolak: Anda tidak memiliki hak mencatat mutasi kependudukan.', 'error');
+          return;
+        }
+
+        var normType = normalizeMutasiType(this.mutasiForm.type);
+        if (normType === 'KELAHIRAN' && !String(this.mutasiForm.nama_anak || '').trim()) {
+          if (store) store.notify('Nama anak wajib diisi untuk mutasi kelahiran.', 'warning');
+          return;
+        }
+        if (normType === 'KEMATIAN' && !String(this.mutasiForm.nama_jenazah || '').trim()) {
+          if (store) store.notify('Nama almarhum/almarhumah wajib diisi untuk mutasi kematian.', 'warning');
+          return;
+        }
+        if ((normType === 'PINDAH' || normType === 'DATANG') && !String(this.mutasiForm.pemohon_nama || '').trim()) {
+          if (store) store.notify('Nama pemohon wajib diisi untuk mutasi pindah/datang.', 'warning');
+          return;
+        }
+
+        this.submitting = true;
+        try {
+          var payload = Object.assign({}, this.mutasiForm, {
+            type: normType,
+            request_id: genReqId('MUT')
+          });
+          var res = await window.callApi('mutasi:save', payload, { loadingText: 'Menyimpan catatan mutasi...' });
+          if (res && res.success) {
+            if (store) {
+              store.notify(res.message || 'Catatan mutasi berhasil disimpan.', 'success');
+              if (typeof store.refreshAllData === 'function') await store.refreshAllData(true);
+            }
+            window.dispatchEvent(new CustomEvent('digarsari:mutasi-saved', {
+              detail: { type: normType, record: res.record || payload }
+            }));
+            this.resetMutasiForm(normType);
+            if (store) store.navTo('mutasi');
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan catatan mutasi kependudukan.', 'error');
+          }
+        } catch (err) {
+          if (store) store.notify((err && err.message) || 'Terjadi kesalahan saat menyimpan data mutasi.', 'error');
+        } finally {
+          this.submitting = false;
+        }
+      },
+
+      loadKlasifikasiCatalog: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        if (store && typeof store.loadKlasifikasiCatalog === 'function') {
+          store.loadKlasifikasiCatalog().then(function (items) {
+            if (Array.isArray(items)) self.localKlasifikasiList = items;
+          });
+        }
+      },
+
+      /* --- Helper Surat Keterangan di Form Input Terpadu --- */
+      loadKeteranganTemplates: function (applyDefaultIfEmpty) {
+        var self = this;
+        if (typeof window.callApi !== 'function') return;
+        window.callApi('keterangan:templates', {}, { silent: true })
+          .then(function (res) {
+            if (res && res.success && Array.isArray(res.templates)) {
+              self.keteranganTemplates = res.templates.map(function (t) {
+                return Object.assign({}, t, {
+                  schema_fields: parseSchemaFieldsSafe(t.schema_fields !== undefined ? t.schema_fields : t.SCHEMA_FIELD_JSON)
+                });
+              });
+              if (applyDefaultIfEmpty && !self.keteranganForm.id) {
+                self.resetKeteranganForm(self.keteranganForm.kode_jenis);
+              } else if (!self.keteranganForm.id && self.keteranganTemplates.length > 0) {
+                self.onKeteranganTemplateChange();
+              }
+            }
+          })
+          .catch(function () {});
+      },
+
+      buildKeteranganNomorPreview: function () {
+        var klas = String((this.keteranganForm && this.keteranganForm.kode_klasifikasi) || '400.12.1').trim() || '400.12.1';
+        var urut = this.keteranganForm && this.keteranganForm.no_urut ? padNoUrut3(this.keteranganForm.no_urut) : 'xxx';
+        var yrMatch = String((this.keteranganForm && this.keteranganForm.tgl_surat) || '').match(/^(\d{4})-/);
+        var store = this.$store && this.$store.app;
+        var tahun = yrMatch ? yrMatch[1] : String((store && store.selectedYear) || new Date().getFullYear());
+        return klas + '/' + urut + '-Ket./' + this.kodeDesaAktif + '/' + tahun;
+      },
+
+      onKeteranganTemplateChange: function () {
+        var kode = String((this.keteranganForm && this.keteranganForm.kode_jenis) || '').toUpperCase();
+        var found = (this.keteranganTemplates || []).find(function (t) {
+          return String(t.kode_jenis || '').toUpperCase() === kode;
+        });
+        if (found) {
+          this.keteranganForm.template_id = found.id || '';
+          this.keteranganForm.template_versi = found.versi || '1.0';
+          this.keteranganForm.jenis_keterangan = found.nama_template || 'Surat Keterangan';
+          this.keteranganForm.kode_klasifikasi = found.kode_klasifikasi || '400.12.1';
+        }
+        if (!this.keteranganForm.data_tambahan || typeof this.keteranganForm.data_tambahan !== 'object') {
+          this.keteranganForm.data_tambahan = {};
+        }
+      },
+
+      resetKeteranganForm: function (kodeJenisAwal) {
+        var store = this.$store && this.$store.app;
+        var yr = String((store && store.selectedYear) || new Date().getFullYear());
+        var defaultDate = todayStr.indexOf(yr) === 0 ? todayStr : (yr + '-01-02');
+        var listTpl = this.keteranganTemplates || [];
+        var chosenTpl = null;
+        if (kodeJenisAwal) {
+          var targetUpper = String(kodeJenisAwal).trim().toUpperCase();
+          chosenTpl = listTpl.find(function (t) { return String(t.kode_jenis || '').toUpperCase() === targetUpper; });
+        }
+        if (!chosenTpl && listTpl.length > 0) {
+          chosenTpl = listTpl[0];
+        }
+        this.keteranganLookup = { query: '', loading: false, matches: [] };
+        this.keteranganForm = {
+          id: '',
+          expected_updated_at: '',
+          no_urut: '',
+          no_surat: '',
+          kode_jenis: (chosenTpl && chosenTpl.kode_jenis) || kodeJenisAwal || 'SK_DOMISILI',
+          jenis_keterangan: (chosenTpl && chosenTpl.nama_template) || 'Surat Keterangan Domisili',
+          template_id: (chosenTpl && chosenTpl.id) || '',
+          template_versi: (chosenTpl && chosenTpl.versi) || '1.0',
+          kode_klasifikasi: (chosenTpl && chosenTpl.kode_klasifikasi) || '400.12.1',
+          tgl_surat: defaultDate,
+          penduduk_id: '',
+          pemohon_nama: '',
+          pemohon_nik: '',
+          pemohon_nik_masked: '',
+          pemohon_ttl: '',
+          pemohon_jk: '',
+          pemohon_pekerjaan: '',
+          pemohon_alamat: '',
+          data_tambahan: {},
+          keperluan: '',
+          ttd_delegasi: 'KADES',
+          diperiksa_oleh: ''
+        };
+        this.keteranganLastNoInfo = 'Penomoran otomatis: {klasifikasi}/{urut}-Ket./' + this.kodeDesaAktif + '/' + yr;
+      },
+
+      loadKeteranganForEdit: function (item) {
+        if (this.keteranganTemplates.length === 0) {
+          this.loadKeteranganTemplates(false);
+        }
+        var foundTpl = (this.keteranganTemplates || []).find(function (t) {
+          return String(t.kode_jenis || '').toUpperCase() === String(item.kode_jenis || '').toUpperCase();
+        });
+        this.keteranganLookup = { query: '', loading: false, matches: [] };
+        this.keteranganForm = {
+          id: item.id || '',
+          expected_updated_at: item.updated_stamp || '',
+          no_urut: item.no_urut || '',
+          no_surat: item.no_surat || item.no_register || '',
+          kode_jenis: item.kode_jenis || 'SK_DOMISILI',
+          jenis_keterangan: item.jenis_keterangan || 'Surat Keterangan',
+          template_id: item.template_id || (foundTpl && foundTpl.id) || '',
+          template_versi: item.template_versi || (foundTpl && foundTpl.versi) || '1.0',
+          kode_klasifikasi: item.kode_klasifikasi || (foundTpl && foundTpl.kode_klasifikasi) || '400.12.1',
+          tgl_surat: item.tgl_surat || todayStr,
+          penduduk_id: item.penduduk_id || '',
+          pemohon_nama: item.pemohon_nama === '-' ? '' : (item.pemohon_nama || ''),
+          pemohon_nik: '',
+          pemohon_nik_masked: item.pemohon_nik_masked || '',
+          pemohon_ttl: item.pemohon_ttl || '',
+          pemohon_jk: item.pemohon_jk || '',
+          pemohon_pekerjaan: item.pemohon_pekerjaan || '',
+          pemohon_alamat: item.pemohon_alamat || '',
+          data_tambahan: Object.assign({}, item.data_tambahan || {}),
+          keperluan: item.keperluan === '-' ? '' : (item.keperluan || ''),
+          ttd_delegasi: item.ttd_delegasi || 'KADES',
+          diperiksa_oleh: item.diperiksa_oleh || ''
+        };
+        this.keteranganLastNoInfo = 'Mode Edit Register: ' + (this.keteranganForm.no_surat || String(this.keteranganForm.id).substring(0, 8));
+      },
+
+      searchKeteranganPenduduk: async function () {
+        var store = this.$store && this.$store.app;
+        var q = String(this.keteranganLookup.query || '').trim();
+        if (!q) return;
+        this.keteranganLookup.loading = true;
+        this.keteranganLookup.matches = [];
+        try {
+          var res = await window.callApi('keterangan:lookupPenduduk', { q: q }, { silent: true });
+          if (res && res.success && Array.isArray(res.matches)) {
+            this.keteranganLookup.matches = res.matches;
+            if (res.matches.length === 0 && store) {
+              store.notify('Data warga tidak ditemukan pada buku induk penduduk.', 'warning');
+            }
+          }
+        } catch (err) {
+          if (store) store.notify((err && err.message) || 'Gagal mencari data penduduk.', 'error');
+        } finally {
+          this.keteranganLookup.loading = false;
+        }
+      },
+
+      applyKeteranganPendudukMatch: function (m) {
+        var store = this.$store && this.$store.app;
+        if (!m) return;
+        this.keteranganForm.penduduk_id = m.penduduk_id || '';
+        this.keteranganForm.pemohon_nama = m.nama_lengkap || '';
+        this.keteranganForm.pemohon_nik = m.nik_plain || '';
+        this.keteranganForm.pemohon_nik_masked = m.nik_masked || '';
+        this.keteranganForm.pemohon_ttl = m.ttl || '';
+        this.keteranganForm.pemohon_jk = m.jenis_kelamin || '';
+        this.keteranganForm.pemohon_pekerjaan = m.pekerjaan || '';
+        this.keteranganForm.pemohon_alamat = m.alamat || '';
+        this.keteranganLookup.matches = [];
+        if (m.nik_plain && store) {
+          store.notify('Data & NIK 16 digit warga berhasil dimuat ke formulir.', 'success');
+        }
+      },
+
+      submitKeteranganDokumen: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.canAccessKeteranganTab) {
+          if (store) store.notify('Akses Ditolak: Anda tidak memiliki hak mencatat surat keterangan.', 'error');
+          return;
+        }
+        if (!String(this.keteranganForm.pemohon_nama || '').trim() || !String(this.keteranganForm.keperluan || '').trim()) {
+          if (store) store.notify('Nama pemohon dan keperluan surat wajib diisi.', 'warning');
+          return;
+        }
+
+        this.submitting = true;
+        try {
+          var payload = Object.assign({}, this.keteranganForm, {
+            request_id: genReqId('KET')
+          });
+          var res = await window.callApi('keterangan:save', payload, { loadingText: 'Menyimpan register keterangan...' });
+          if (res && res.success) {
+            if (store) {
+              store.notify(res.message || 'Surat keterangan berhasil disimpan.', 'success');
+              if (typeof store.refreshAllData === 'function') await store.refreshAllData(true);
+            }
+            window.dispatchEvent(new CustomEvent('digarsari:keterangan-saved', { detail: res.record || payload }));
+            this.resetKeteranganForm(this.keteranganForm.kode_jenis);
+            if (store) store.navTo('keterangan');
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan register surat keterangan.', 'error');
+          }
+        } catch (err) {
+          if (store) store.notify((err && err.message) || 'Terjadi kesalahan saat menyimpan surat keterangan.', 'error');
+        } finally {
+          this.submitting = false;
+        }
+      },
+
+      /* --- Helper Persuratan & Berita Acara --- */
+      buildGeneratedNomorPreview: function () {
+        var tipe = String(this.form.tipe_arsip || 'MASUK').trim().toUpperCase();
+        if (tipe === 'MASUK') return '';
+        var defaultKode = tipe === 'KELUAR' ? 'TU.01.02' : 'MD.01.02.01';
+        var kode = String(this.form.kode_klasifikasi || defaultKode).trim() || defaultKode;
+        var rawUrut = String(this.form.no_urut || '001').replace(/[^0-9]/g, '');
+        var numVal = parseInt(rawUrut || '1', 10);
+        var urut = ('00' + (isNaN(numVal) ? 1 : numVal)).slice(-3);
+        var kodeDesa = this.kodeDesaAktif;
+        var dateRef = this.form.tgl_surat || this.form.tgl_utama || '';
+        var yrMatch = String(dateRef).match(/^(\d{4})-/);
+        var tahun = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
+
+        if (tipe === 'KELUAR') {
+          var sifat = ['B', 'T', 'R', 'SR'].indexOf(String(this.form.sifat_surat || 'B').toUpperCase()) !== -1
+            ? String(this.form.sifat_surat || 'B').toUpperCase()
+            : 'B';
+          return sifat + '/' + kode + '/' + urut + '/' + kodeDesa + '/' + tahun;
+        }
+        return kode + '/' + urut + '/' + kodeDesa + '/' + tahun;
+      },
+
+      onArsipKlasifikasiSelect: function (selectedCode) {
+        var clean = String(selectedCode || '').trim();
+        if (!clean) return;
+        this.form.kode_klasifikasi = clean;
+        if (!this.form.id) {
+          this.applyGeneratedNomor();
+        }
+      },
+
+      applyGeneratedNomor: function () {
+        if (!this.showKlasifikasiBox) return;
+        this.form.kode_klasifikasi = String(this.form.kode_klasifikasi || (this.form.tipe_arsip === 'KELUAR' ? 'TU.01.02' : 'MD.01.02.01')).trim();
+        this.form.no_surat = this.buildGeneratedNomorPreview();
+      },
+
+      onTipeArsipChange: function (newTipe) {
+        var t = String(newTipe || 'MASUK').trim().toUpperCase();
+        this.form.tipe_arsip = t;
+        this.form.kategori = t === 'BERITA_ACARA' ? 'BERITA_ACARA' : 'BIASA';
+        if (!this.form.id) {
+          if (t === 'KELUAR') {
+            this.form.kode_klasifikasi = 'TU.01.02';
+            if (!this.form.sifat_surat) this.form.sifat_surat = 'B';
+          } else if (t === 'BERITA_ACARA') {
+            this.form.kode_klasifikasi = 'MD.01.02.01';
+          } else {
+            this.form.kode_klasifikasi = '';
+            this.form.no_surat = '';
+          }
+        }
+        this.fetchNextMetadata();
+      },
+
+      /* --- Helper Produk Hukum di dalam Form Input Terpadu --- */
+      resolveRegulasiKlasifikasi: function () {
+        var normJenis = normalizeJenisProduk(this.regulasiForm.jenis_produk);
+        var fallbackKlas = DEFAULT_KLAS_BY_JENIS[normJenis] || '100.3.1';
+        var currentKlas = String(this.regulasiForm.kode_klasifikasi || '').trim();
+        if (currentKlas) return currentKlas;
+        var filtered = this.filteredRegulasiKlasifikasiOptions;
+        if (Array.isArray(filtered) && filtered.length > 0 && filtered[0].code) {
+          return String(filtered[0].code).trim();
+        }
+        return fallbackKlas;
+      },
+
+      buildRegulasiNomorPreview: function () {
+        var normJenis = normalizeJenisProduk(this.regulasiForm.jenis_produk);
+        var klas = this.resolveRegulasiKlasifikasi();
+        var urut = padNoUrut3(this.regulasiForm.no_urut || '001');
+        var jenisSeg = JENIS_SEGMENT_MAP[normJenis] || 'Perdes';
+        var kodeDesa = this.kodeDesaAktif;
+        var yrMatch = String(this.regulasiForm.tgl_penetapan || '').match(/^(\d{4})-/);
+        var store = this.$store && this.$store.app;
+        var tahun = yrMatch ? yrMatch[1] : String((store && store.selectedYear) || new Date().getFullYear());
+        return klas + '/' + urut + '/' + jenisSeg + '/' + kodeDesa + '/' + tahun;
+      },
+
+      onRegulasiKlasifikasiSelect: function (selectedCode) {
+        var clean = String(selectedCode || '').trim();
+        if (!clean) return;
+        this.regulasiForm.kode_klasifikasi = clean;
+        if (!this.regulasiForm.id) {
+          this.applyRegulasiGeneratedNomor();
+        }
+      },
+
+      applyRegulasiGeneratedNomor: function () {
+        var klas = this.resolveRegulasiKlasifikasi();
+        var urut = padNoUrut3(this.regulasiForm.no_urut);
+        this.regulasiForm.kode_klasifikasi = klas;
+        this.regulasiForm.no_urut = urut;
+        this.regulasiForm.nomor_dokumen = this.buildRegulasiNomorPreview();
+      },
+
+      onRegulasiJenisChange: function () {
+        var normJenis = normalizeJenisProduk(this.regulasiForm.jenis_produk);
+        this.regulasiForm.jenis_produk = normJenis;
+        this.regulasiForm.kode_klasifikasi = DEFAULT_KLAS_BY_JENIS[normJenis] || '100.3.1';
+        if (normJenis === 'KEPUTUSAN_KADES') {
+          this.regulasiForm.tgl_kesepakatan_bpd = '';
+          this.regulasiForm.jenis_pengundangan = 'NONE';
+          this.regulasiForm.nomor_lembaran_berita = '';
+          this.regulasiForm.tgl_pengundangan = '';
+        }
+        if (!this.regulasiForm.id) {
+          this.autoFillNextRegulasiUrut();
+        }
+      },
+
+      autoFillNextRegulasiUrut: function () {
+        var self = this;
+        var store = this.$store && this.$store.app;
+        var yrMatch = String(this.regulasiForm.tgl_penetapan || '').match(/^(\d{4})-/);
+        var yr = yrMatch ? yrMatch[1] : String((store && store.selectedYear) || new Date().getFullYear());
+        if (typeof window.callApi !== 'function') {
+          this.applyRegulasiGeneratedNomor();
+          return;
+        }
+        window.callApi('regulasi:list', { year: yr, jenis_produk: 'ALL', status_hukum: 'ALL', q: '' }, { silent: true })
+          .then(function (res) {
+            var maxNum = 0;
+            if (res && res.success && Array.isArray(res.list)) {
+              res.list.forEach(function (rec) {
+                var nOnly = parseInt(String(rec.no_urut || '').replace(/[^0-9]/g, ''), 10);
+                if (!isNaN(nOnly) && nOnly > maxNum) maxNum = nOnly;
+              });
+            }
+            self.regulasiForm.no_urut = padNoUrut3(maxNum + 1);
+            self.regulasiLastNoInfo = 'Nomor urut berikutnya tahun ' + yr + ': ' + self.regulasiForm.no_urut;
+            self.applyRegulasiGeneratedNomor();
+          })
+          .catch(function () {
+            self.applyRegulasiGeneratedNomor();
+          });
+      },
+
+      resetRegulasiForm: function (jenisAwal) {
+        var store = this.$store && this.$store.app;
+        var yr = String((store && store.selectedYear) || new Date().getFullYear());
+        var defaultDate = todayStr.indexOf(yr) === 0 ? todayStr : (yr + '-01-02');
+        var normJenis = normalizeJenisProduk(jenisAwal || 'PERATURAN_DESA');
+        var initKlas = DEFAULT_KLAS_BY_JENIS[normJenis] || '100.3.1';
+        this.regulasiKlasifikasiSearch = '';
+        this.regulasiForm = {
+          id: '',
+          expected_updated_at: '',
+          jenis_produk: normJenis,
+          kode_klasifikasi: initKlas,
+          no_urut: '001',
+          nomor_dokumen: '',
+          status_hukum: 'DRAFT',
+          tgl_penetapan: defaultDate,
+          tgl_kesepakatan_bpd: '',
+          no_tgl_dilaporkan: '',
+          judul_tentang: '',
+          ringkasan: '',
+          jenis_pengundangan: 'NONE',
+          nomor_lembaran_berita: '',
+          tgl_pengundangan: '',
+          relasi_produk_id: '',
+          relasi_nomor_dokumen: '',
+          file_utama_id: '',
+          file_utama_url: '',
+          ket: '',
+          catatan_status: ''
+        };
+        this.regulasiForm.nomor_dokumen = this.buildRegulasiNomorPreview();
+        this.autoFillNextRegulasiUrut();
+      },
+
+      loadRegulasiForEdit: function (item) {
+        var normJenis = normalizeJenisProduk(item.jenis_produk);
+        var cleanNomor = item.nomor_dokumen === '-' ? '' : (item.nomor_dokumen || '');
+        var parsedKlas = String(item.kode_klasifikasi || '').trim();
+        var parsedUrut = padNoUrut3(item.no_urut || '001');
+        if (cleanNomor && cleanNomor.indexOf('/') !== -1) {
+          var parts = cleanNomor.split('/').map(function (p) { return p.trim(); });
+          if (parts.length >= 2) {
+            if (!parsedKlas && parts[0]) parsedKlas = parts[0];
+            if (!item.no_urut) parsedUrut = padNoUrut3(parts[1]);
+          }
+        }
+        if (!parsedKlas) parsedKlas = DEFAULT_KLAS_BY_JENIS[normJenis] || '100.3.1';
+
+        this.regulasiKlasifikasiSearch = '';
+        this.regulasiForm = {
+          id: item.id || '',
+          expected_updated_at: item.updated_stamp || '',
+          jenis_produk: normJenis,
+          kode_klasifikasi: parsedKlas,
+          no_urut: parsedUrut,
+          nomor_dokumen: cleanNomor,
+          status_hukum: item.status_hukum || 'DRAFT',
+          tgl_penetapan: item.tgl_penetapan || todayStr,
+          tgl_kesepakatan_bpd: normJenis === 'KEPUTUSAN_KADES' ? '' : (item.tgl_kesepakatan_bpd || ''),
+          no_tgl_dilaporkan: item.no_tgl_dilaporkan || '',
+          judul_tentang: item.judul_tentang === '-' ? '' : (item.judul_tentang || ''),
+          ringkasan: item.ringkasan || '',
+          jenis_pengundangan: normJenis === 'KEPUTUSAN_KADES' ? 'NONE' : (item.jenis_pengundangan || 'NONE'),
+          nomor_lembaran_berita: normJenis === 'KEPUTUSAN_KADES' ? '' : (item.nomor_lembaran_berita || ''),
+          tgl_pengundangan: normJenis === 'KEPUTUSAN_KADES' ? '' : (item.tgl_pengundangan || ''),
+          relasi_produk_id: item.relasi_produk_id || '',
+          relasi_nomor_dokumen: item.relasi_nomor_dokumen || '',
+          file_utama_id: item.file_utama_id || '',
+          file_utama_url: item.file_utama_url || '',
+          ket: item.ket === '-' ? '' : (item.ket || ''),
+          catatan_status: ''
+        };
+        this.regulasiLastNoInfo = 'Mode Edit Produk Hukum (ID: ' + String(this.regulasiForm.id).substring(0, 8) + ')';
+      },
+
+      pickRegulasiDriveFile: function () {
+        var self = this;
+        if (typeof window.openDrivePickerModal === 'function') {
+          window.openDrivePickerModal(function (file) {
+            if (file && file.id) {
+              self.regulasiForm.file_utama_id = file.id;
+              self.regulasiForm.file_utama_url = file.url || '';
+            }
+          });
+        }
+      },
+
+      submitRegulasiDokumen: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.canAccessRegulasiTab || !this.canSetRegulasiStatus(this.regulasiForm.status_hukum)) {
+          if (store) store.notify('Akses Ditolak: Role Anda tidak diizinkan menyimpan status hukum tersebut.', 'error');
+          return;
+        }
+        if (!String(this.regulasiForm.nomor_dokumen || '').trim() || !String(this.regulasiForm.judul_tentang || '').trim()) {
+          if (store) store.notify('Nomor produk hukum dan judul/tentang wajib diisi.', 'warning');
+          return;
+        }
+
+        this.submitting = true;
+        try {
+          var isKpts = normalizeJenisProduk(this.regulasiForm.jenis_produk) === 'KEPUTUSAN_KADES';
+          var payload = Object.assign({}, this.regulasiForm, {
+            kode_desa: this.kodeDesaAktif,
+            tgl_kesepakatan_bpd: isKpts ? '' : (this.regulasiForm.tgl_kesepakatan_bpd || ''),
+            jenis_pengundangan: isKpts ? 'NONE' : (this.regulasiForm.jenis_pengundangan || 'NONE'),
+            nomor_lembaran_berita: isKpts ? '' : (this.regulasiForm.nomor_lembaran_berita || ''),
+            tgl_pengundangan: isKpts ? '' : (this.regulasiForm.tgl_pengundangan || ''),
+            request_id: genReqId('REG')
+          });
+          var res = await window.callApi('regulasi:save', payload, { loadingText: 'Menyimpan produk hukum desa...' });
+          if (res && res.success) {
+            if (store) {
+              store.notify(res.message || 'Produk hukum desa berhasil disimpan.', 'success');
+              if (typeof store.refreshAllData === 'function') await store.refreshAllData(true);
+            }
+            window.dispatchEvent(new CustomEvent('digarsari:regulasi-saved', { detail: res.item || payload }));
+            this.resetRegulasiForm(this.regulasiForm.jenis_produk);
+            if (store) store.navTo('regulasi');
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan produk hukum desa.', 'error');
+          }
+        } catch (err) {
+          if (store) store.notify((err && err.message) || 'Terjadi kesalahan saat menyimpan produk hukum.', 'error');
+        } finally {
+          this.submitting = false;
+        }
+      },
+
+      addDisposisiPegawai: function () {
+        var val = String(this.selectedDisposisiPegawai || '').trim();
+        if (!val) return;
+        if (!Array.isArray(this.form.metadata_khusus.disposisi.kepada)) {
+          this.form.metadata_khusus.disposisi.kepada = [];
+        }
+        if (this.form.metadata_khusus.disposisi.kepada.indexOf(val) === -1) {
+          this.form.metadata_khusus.disposisi.kepada.push(val);
+        }
+        this.selectedDisposisiPegawai = '';
+      },
+
+      removeDisposisiPegawai: function (idx) {
+        if (Array.isArray(this.form.metadata_khusus.disposisi.kepada)) {
+          this.form.metadata_khusus.disposisi.kepada.splice(idx, 1);
+        }
+      },
+
+      resetForm: function (tipe) {
+        var t = String(tipe || this.form.tipe_arsip || 'MASUK').trim().toUpperCase();
+        var today = new Date().toISOString().split('T')[0];
+        this.hasDisposisi = false;
+        this.selectedDisposisiPegawai = '';
+        this.klasifikasiSearch = '';
+        var defaultKode = t === 'KELUAR' ? 'TU.01.02' : (t === 'BERITA_ACARA' ? 'MD.01.02.01' : '');
+        this.form = {
+          id: '',
+          tipe_arsip: t,
+          no_urut: '',
+          kode_klasifikasi: defaultKode,
+          sifat_surat: 'B',
+          kategori: t === 'BERITA_ACARA' ? 'BERITA_ACARA' : 'BIASA',
+          tgl_utama: today,
+          no_surat: '',
+          tgl_surat: today,
+          pihak: '',
+          ringkasan: '',
+          keterangan: '',
+          drive_file_id: '',
+          drive_file_name: '',
+          pengunggah: '',
+          expected_updated_at: '',
+          metadata_khusus: {
+            tgl_acara: '',
+            waktu_acara: '',
+            tempat_acara: '',
+            agenda_acara: '',
+            disposisi_ke: '',
+            disposisi: { sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }
+          }
+        };
+        this.uploadFileObj = null;
+        var fileInput = document.getElementById('input-arsip-file-native');
+        if (fileInput) fileInput.value = '';
+        this.fetchNextMetadata();
+      },
+
+      loadForEdit: function (doc) {
+        var compat = window.DIGARSARI_COMPAT;
+        var meta = compat
+          ? compat.parseMetadata(doc.metadata || doc.metadata_json || doc.rincian_kegiatan || {})
+          : (doc.metadata || {});
+        if (compat) meta = compat.mergeActivityMetadata(meta);
+        var oldDisp = meta.disposisi || {};
+        if (typeof oldDisp === 'string') {
+          try { oldDisp = JSON.parse(oldDisp); } catch (e) { oldDisp = {}; }
+        }
+        var kepadaArr = Array.isArray(oldDisp.kepada)
+          ? oldDisp.kepada.filter(Boolean)
+          : (oldDisp.kepada ? [String(oldDisp.kepada).trim()] : []);
+
+        this.selectedDisposisiPegawai = '';
+        this.klasifikasiSearch = '';
+        this.hasDisposisi = Boolean(
+          kepadaArr.length > 0 ||
+          (oldDisp.catatan && String(oldDisp.catatan).trim() !== '') ||
+          oldDisp.tanggapan ||
+          oldDisp.proses ||
+          oldDisp.koordinasi ||
+          (meta.disposisi_ke && String(meta.disposisi_ke).trim() !== '')
+        );
+
+        var docType = String(doc.type || 'MASUK').trim().toUpperCase();
+        var parsedKode = String(doc.kode_klasifikasi || meta.kode_klasifikasi || '').trim();
+        if (!parsedKode && docType !== 'MASUK') {
+          parsedKode = docType === 'KELUAR' ? 'TU.01.02' : 'MD.01.02.01';
+        }
+        var parsedSifat = String(doc.sifat_surat || meta.sifat_surat || '').trim().toUpperCase();
+        if (docType === 'KELUAR' && !parsedSifat && doc.no_surat) {
+          var prefixMatch = String(doc.no_surat).trim().match(/^(B|T|R|SR)\//i);
+          if (prefixMatch) parsedSifat = prefixMatch[1].toUpperCase();
+        }
+        if (['B', 'T', 'R', 'SR'].indexOf(parsedSifat) === -1) parsedSifat = 'B';
+
+        this.form = {
+          id: doc.id || '',
+          tipe_arsip: docType,
+          no_urut: doc.no_urut || '',
+          kode_klasifikasi: docType === 'MASUK' ? '' : parsedKode,
+          sifat_surat: parsedSifat,
+          kategori: doc.kategori || 'BIASA',
+          tgl_utama: doc.tgl_utama || '',
+          no_surat: doc.no_surat || '',
+          tgl_surat: doc.tgl_surat || doc.tgl_utama || '',
+          pihak: doc.pihak || '',
+          ringkasan: doc.ringkasan || '',
+          keterangan: doc.ket || '',
+          drive_file_id: doc.file_id || '',
+          drive_file_name: doc.file_id ? ('Berkas Terlampir (' + doc.file_id.substring(0, 8) + '...)') : '',
+          pengunggah: doc.pengunggah || '',
+          expected_updated_at: doc.updated_stamp || '',
+          metadata_khusus: {
+            tgl_acara: meta.tgl_acara || meta.tanggal_acara || meta.tgl_kegiatan || '',
+            waktu_acara: meta.waktu_acara || meta.jam_acara || meta.waktu_kegiatan || '',
+            tempat_acara: meta.tempat_acara || meta.lokasi_acara || meta.tempat_kegiatan || '',
+            agenda_acara: meta.agenda_acara || meta.agenda_kegiatan || meta.susunan_acara || meta.uraian_kegiatan || '',
+            disposisi_ke: meta.disposisi_ke || '',
+            disposisi: Object.assign({ sifat: 'Segera', kepada: [], tanggapan: false, proses: false, koordinasi: false, catatan: '' }, oldDisp, { kepada: kepadaArr })
+          }
+        };
+        this.uploadFileObj = null;
+        this.lastNoInfo = 'Mode Edit Dokumen (ID: ' + this.form.id.substring(0, 8) + ')';
+      },
+
+      fetchNextMetadata: function () {
+        if (this.form.id) return;
+        var self = this;
+        var store = this.$store && this.$store.app;
+        var yr = this.form.tgl_utama ? this.form.tgl_utama.split('-')[0] : ((store && store.selectedYear) || String(new Date().getFullYear()));
+        window.callApi('dokumen:nextMeta', { year: yr, tipe: this.form.tipe_arsip }, { silent: true })
+          .then(function (res) {
+            if (res && res.success) {
+              self.form.no_urut = res.nextNo || '001';
+              self.lastNoInfo = 'Nomor terakhir tahun ' + yr + ': ' + (res.lastNoSurat || '-');
+              if (self.showKlasifikasiBox && (!self.form.no_surat || !self.form.no_surat.trim())) {
+                self.applyGeneratedNomor();
+              }
+            }
+          })
+          .catch(function () {});
+      },
+
+      handleFileSelect: function (event) {
+        var files = event && event.target && event.target.files;
+        if (!files || files.length === 0) {
+          this.uploadFileObj = null;
+          return;
+        }
+        this.uploadFileObj = files[0];
+        this.form.drive_file_id = '';
+        this.form.drive_file_name = files[0].name;
+      },
+
+      pickDriveFile: function () {
+        var self = this;
+        if (typeof window.openDrivePickerModal === 'function') {
+          window.openDrivePickerModal(function (file) {
+            if (file && file.id) {
+              self.form.drive_file_id = file.id;
+              self.form.drive_file_name = file.name || file.id;
+              self.uploadFileObj = null;
+            }
+          });
+        }
+      },
+
+      submitDokumen: async function () {
+        var store = this.$store && this.$store.app;
+        if (!this.canEditCurrentDoc) {
+          if (store) store.notify('Akses Ditolak: Hanya Admin atau penginput dokumen ini yang dapat menyimpan perubahan.', 'error');
+          return;
+        }
+        if (!this.form.no_surat.trim() || !this.form.ringkasan.trim()) {
+          if (store) store.notify('Nomor surat/dokumen dan perihal/ringkasan wajib diisi.', 'warning');
+          return;
+        }
+        if (this.form.tipe_arsip !== 'BERITA_ACARA' && !this.form.pihak.trim()) {
+          if (store) store.notify((this.isSuratMasuk ? 'Pengirim' : 'Tujuan') + ' surat wajib diisi.', 'warning');
+          return;
+        }
+
+        this.submitting = true;
+        try {
+          var payload = JSON.parse(JSON.stringify(this.form));
+          payload.request_id = window.DIGARSARI_UTILS.generateRequestId('DOC');
+          payload.kode_desa = this.kodeDesaAktif;
+          if (!this.showKlasifikasiBox) {
+            payload.kode_klasifikasi = '';
+            payload.sifat_surat = '';
+          } else if (payload.tipe_arsip !== 'KELUAR') {
+            payload.sifat_surat = '';
+          }
+          payload.metadata_khusus.kode_klasifikasi = payload.kode_klasifikasi || '';
+          payload.metadata_khusus.sifat_surat = payload.sifat_surat || '';
+
+          if (payload.kategori !== 'UNDANGAN') {
+            payload.metadata_khusus.tgl_acara = '';
+            payload.metadata_khusus.waktu_acara = '';
+            payload.metadata_khusus.tempat_acara = '';
+            payload.metadata_khusus.agenda_acara = '';
+          }
+
+          if (!this.isSuratMasuk || !this.hasDisposisi) {
+            payload.metadata_khusus.disposisi_ke = '';
+            delete payload.metadata_khusus.disposisi;
+          } else {
+            payload.metadata_khusus.disposisi_ke = (payload.metadata_khusus.disposisi.kepada || []).join(', ');
+          }
+
+          if (this.uploadFileObj) {
+            if (store) store.setLoading(true, 'Mengompresi & mengunggah lampiran...');
+            var compressed = await window.DIGARSARI_UTILS.compressImageFile(this.uploadFileObj, {
+              maxWidth: 1600,
+              maxHeight: 1600,
+              quality: 0.82
+            });
+            payload.file_base64 = compressed.base64;
+            payload.file_name = compressed.fileName;
+            payload.mime_type = compressed.mimeType;
+          }
+
+          var res = await window.callApi('dokumen:save', payload, { loadingText: 'Menyimpan arsip ke database...' });
+          if (res && res.success) {
+            if (store) {
+              store.notify(res.message || 'Dokumen berhasil disimpan!', 'success');
+              await store.refreshAllData(true);
+            }
+            this.resetForm(this.form.tipe_arsip);
+            if (store) store.navTo('buku-administrasi');
+          } else if (store) {
+            store.notify((res && res.message) || 'Gagal menyimpan dokumen.', 'error');
+          }
+        } catch (err) {
+          if (store) store.notify((err && err.message) || 'Terjadi kesalahan saat menyimpan.', 'error');
+        } finally {
+          this.submitting = false;
+          if (store) store.setLoading(false);
+        }
+      }
+    };
+  };
+
+  function registerInputArsipComponent() {
+    if (window.Alpine && typeof window.Alpine.data === 'function') {
+      window.Alpine.data('inputArsipModule', window.inputArsipModule);
+    }
+  }
+
+  document.addEventListener('alpine:init', registerInputArsipComponent);
+  registerInputArsipComponent();
+})();
+</script>

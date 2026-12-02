@@ -11,7 +11,49 @@
 (function () {
   'use strict';
 
-  var MUTATION_ACTION_REGEX = /:(save|delete|terbitkan|batalkan|status|verify|upload|importBatch|updateProfile|updateStatus|cleanupOrphans)$/i;
+  var MUTATION_ACTION_REGEX = /:(save|delete|terbitkan|batalkan|status|verify|upload|importBatch|updateProfile|updateStatus|cleanupOrphans|uploadPhoto|saveMetadata|saveTemplate)$/i;
+  var CACHE_BUST_ACTION_REGEX = /:(save|delete|terbitkan|batalkan|status|verify|upload|importBatch|updateProfile|updateStatus|cleanupOrphans|uploadPhoto|saveMetadata|saveTemplate|login|google|logout)$/i;
+  var CACHEABLE_READ_ACTIONS = {
+    'klasifikasi:list': 300000,
+    'keterangan:templates': 300000,
+    'system:listTemplates': 300000,
+    'dashboard:stats': 60000,
+    'tugas:listAll': 60000,
+    'dokumentasi:list': 60000,
+    'keterangan:list': 60000,
+    'mutasi:list': 60000,
+    'mutasi:rekap': 60000,
+    'regulasi:list': 60000
+  };
+  var _API_READ_CACHE = {};
+  var _API_INFLIGHT = {};
+
+  function stableStringify(val) {
+    if (val === null || val === undefined) return '';
+    if (typeof val !== 'object') return JSON.stringify(val);
+    if (Array.isArray(val)) return '[' + val.map(stableStringify).join(',') + ']';
+    var keys = Object.keys(val).sort();
+    return '{' + keys.map(function (k) { return JSON.stringify(k) + ':' + stableStringify(val[k]); }).join(',') + '}';
+  }
+
+  function buildApiCacheKey(rev, action, payload) {
+    return String(rev || '0') + '|' + String(action || '') + '|' + stableStringify(payload || {});
+  }
+
+  function cloneApiResponseSafe(res) {
+    try { return JSON.parse(JSON.stringify(res)); } catch (e) { return res; }
+  }
+
+  window.invalidateFrontendApiCache = function (actionPrefix) {
+    if (!actionPrefix) {
+      _API_READ_CACHE = {};
+      return;
+    }
+    var prefix = '|' + String(actionPrefix);
+    Object.keys(_API_READ_CACHE).forEach(function (k) {
+      if (k.indexOf(prefix) !== -1) delete _API_READ_CACHE[k];
+    });
+  };
 
   function buildAutoRequestId(action) {
     var prefix = String(action || 'REQ').split(':')[0].toUpperCase().replace(/[^A-Z0-9]/g, '') || 'REQ';
@@ -26,22 +68,39 @@
   }
 
   /* ========================================================================= */
-  /* 1. BACKEND API CLIENT (GOOGLE APPS SCRIPT RUNNER)                         */
+  /* 1. BACKEND API CLIENT (GOOGLE APPS SCRIPT RUNNER + READ CACHE)            */
   /* ========================================================================= */
   window.callApi = function (action, payload, options) {
     options = options || {};
+    var act = String(action || '').trim();
     var timeoutMs = options.timeout || 45000;
     var silent = Boolean(options.silent);
+    var bypassCache = Boolean(options.bypassCache);
 
     var enrichedPayload = (payload && typeof payload === 'object' && !Array.isArray(payload))
       ? Object.assign({}, payload)
       : {};
 
-    if (MUTATION_ACTION_REGEX.test(String(action || '').trim()) && !enrichedPayload.request_id) {
-      enrichedPayload.request_id = buildAutoRequestId(action);
+    if (MUTATION_ACTION_REGEX.test(act) && !enrichedPayload.request_id) {
+      enrichedPayload.request_id = buildAutoRequestId(act);
     }
 
-    return new Promise(function (resolve, reject) {
+    var cacheTtlMs = CACHEABLE_READ_ACTIONS[act] || 0;
+    var storeAtCall = getAppStore();
+    var activeRev = (storeAtCall && storeAtCall.dbRevision) || '';
+    var cacheKey = cacheTtlMs > 0 ? buildApiCacheKey(activeRev, act, enrichedPayload) : '';
+
+    if (cacheTtlMs > 0 && !bypassCache) {
+      var cachedEntry = _API_READ_CACHE[cacheKey];
+      if (cachedEntry && Date.now() < cachedEntry.expiresAt) {
+        return Promise.resolve(cloneApiResponseSafe(cachedEntry.data));
+      }
+      if (_API_INFLIGHT[cacheKey]) {
+        return _API_INFLIGHT[cacheKey].then(cloneApiResponseSafe);
+      }
+    }
+
+    var rpcPromise = new Promise(function (resolve, reject) {
       var store = getAppStore();
       if (!silent && store) store.setLoading(true, options.loadingText || 'Memproses data...');
 
@@ -49,6 +108,7 @@
       var timer = setTimeout(function () {
         if (isSettled) return;
         isSettled = true;
+        if (cacheKey) delete _API_INFLIGHT[cacheKey];
         if (!silent && store) store.setLoading(false);
         var timeoutErr = new Error('Koneksi ke server melebihi batas waktu (' + (timeoutMs / 1000) + ' detik). Silakan coba lagi.');
         if (!silent && store) store.notify(timeoutErr.message, 'error');
@@ -62,6 +122,7 @@
           if (isSettled) return;
           isSettled = true;
           clearTimeout(timer);
+          if (cacheKey) delete _API_INFLIGHT[cacheKey];
           if (!silent && store) store.setLoading(false);
 
           if (!res || typeof res !== 'object') {
@@ -69,25 +130,45 @@
             return;
           }
           if (!res.success && res.code === 'AUTH_UNAUTHORIZED') {
+            window.invalidateFrontendApiCache();
             if (store) store.handleSessionExpired(res.message);
             reject(new Error(res.message || 'Sesi berakhir.'));
             return;
           }
           if (res.sessionToken && store) store.setSessionToken(res.sessionToken);
-          if (res.revision && store) store.dbRevision = res.revision;
+          if (res.revision && store) {
+            if (store.dbRevision && store.dbRevision !== res.revision) {
+              window.invalidateFrontendApiCache();
+            }
+            store.dbRevision = res.revision;
+          }
+          if (CACHE_BUST_ACTION_REGEX.test(act) && res.success) {
+            window.invalidateFrontendApiCache();
+          } else if (cacheTtlMs > 0 && res.success) {
+            var nextRevKey = buildApiCacheKey((res.revision || activeRev), act, enrichedPayload);
+            var entry = { data: cloneApiResponseSafe(res), expiresAt: Date.now() + cacheTtlMs };
+            _API_READ_CACHE[cacheKey] = entry;
+            _API_READ_CACHE[nextRevKey] = entry;
+          }
           resolve(res);
         })
         .withFailureHandler(function (err) {
           if (isSettled) return;
           isSettled = true;
           clearTimeout(timer);
+          if (cacheKey) delete _API_INFLIGHT[cacheKey];
           if (!silent && store) store.setLoading(false);
           var errMsg = (err && err.message) ? err.message : 'Terjadi kesalahan komunikasi dengan server.';
           if (!silent && store) store.notify(errMsg, 'error');
           reject(new Error(errMsg));
         })
-        .apiDispatch(action, enrichedPayload, token);
+        .apiDispatch(act, enrichedPayload, token);
     });
+
+    if (cacheKey && !bypassCache) {
+      _API_INFLIGHT[cacheKey] = rpcPromise;
+    }
+    return rpcPromise;
   };
 
   /* ========================================================================= */
@@ -109,6 +190,8 @@
     dbRevision: '',
     config: {},
     klasifikasiCatalog: [],
+    klasifikasiList: [],
+    _klasifikasiPromise: null,
     stats: { masukYear: 0, masukMonth: 0, keluarYear: 0, keluarMonth: 0, baYear: 0, baMonth: 0, totalDocs: 0, recentLogs: [], monthlyAnalytics: [] },
     agendaList: [],
     tugasList: [],
@@ -123,6 +206,11 @@
       if (!this.user || !this.user.role) return false;
       var role = String(this.user.role).toUpperCase();
       return role !== 'SEKDES' && role !== 'KADES';
+    },
+    get canOperateService() {
+      if (!this.user || !this.user.role) return false;
+      var role = String(this.user.role).toUpperCase();
+      return ['ADMIN', 'SEKDES', 'KADES', 'KAUR', 'KASI', 'STAF', 'KADUS'].indexOf(role) !== -1;
     },
     get isAdmin() {
       return Boolean(this.user && String(this.user.role).toUpperCase() === 'ADMIN');
@@ -265,26 +353,43 @@
       window.dispatchEvent(new CustomEvent('digarsari:year-changed', { detail: this.selectedYear }));
       this.refreshAllData();
     },
-    loadKlasifikasiCatalog: function () {
+    loadKlasifikasiCatalog: function (force) {
       var self = this;
-      return window.callApi('klasifikasi:list', { includeInactive: false }, { silent: true })
+      if (!force && Array.isArray(self.klasifikasiCatalog) && self.klasifikasiCatalog.length > 0) {
+        return Promise.resolve(self.klasifikasiCatalog);
+      }
+      if (!force && self._klasifikasiPromise) {
+        return self._klasifikasiPromise;
+      }
+      self._klasifikasiPromise = window.callApi('klasifikasi:list', { includeInactive: false }, { silent: true, bypassCache: Boolean(force) })
         .then(function (res) {
           if (res && res.success) {
-            self.klasifikasiCatalog = Array.isArray(res.items) ? res.items : (Array.isArray(res.rows) ? res.rows : []);
-            window.dispatchEvent(new CustomEvent('digarsari:klasifikasi-updated', { detail: self.klasifikasiCatalog }));
+            var items = Array.isArray(res.items) ? res.items : (Array.isArray(res.rows) ? res.rows : []);
+            self.klasifikasiCatalog = items;
+            self.klasifikasiList = items;
+            if (res.kodeDesa && self.config && !self.config.KODE_DESA) {
+              self.config.KODE_DESA = res.kodeDesa;
+            }
+            window.dispatchEvent(new CustomEvent('digarsari:klasifikasi-updated', { detail: items }));
           }
           return self.klasifikasiCatalog;
         })
-        .catch(function () { return self.klasifikasiCatalog; });
+        .catch(function () { return self.klasifikasiCatalog; })
+        .finally(function () { self._klasifikasiPromise = null; });
+      return self._klasifikasiPromise;
     },
     refreshAllData: function (silent) {
       var self = this;
       if (!this.isAuthenticated) return Promise.resolve();
       var yr = this.selectedYear;
+      var forceReload = Boolean(silent);
+      if (forceReload && typeof window.invalidateFrontendApiCache === 'function') {
+        window.invalidateFrontendApiCache();
+      }
       return Promise.all([
-        window.callApi('dashboard:stats', { year: yr }, { silent: silent, loadingText: 'Menyegarkan data arsip...' }),
-        window.callApi('tugas:listAll', { year: yr }, { silent: true }),
-        window.callApi('dokumentasi:list', { year: yr }, { silent: true })
+        window.callApi('dashboard:stats', { year: yr }, { silent: silent, bypassCache: forceReload, loadingText: 'Menyegarkan data arsip...' }),
+        window.callApi('tugas:listAll', { year: yr }, { silent: true, bypassCache: forceReload }),
+        window.callApi('dokumentasi:list', { year: yr }, { silent: true, bypassCache: forceReload })
       ]).then(function (results) {
         var dashRes = results[0], tugasRes = results[1], dokRes = results[2];
         if (dashRes && dashRes.success) {
@@ -305,7 +410,13 @@
         if (dokRes && dokRes.success) {
           self.dokumentasiList = dokRes.list || [];
         }
+        if (forceReload || self.klasifikasiCatalog.length === 0) {
+          self.loadKlasifikasiCatalog(forceReload);
+        }
         if (typeof window.syncPrintModules === 'function') window.syncPrintModules();
+        try {
+          window.dispatchEvent(new CustomEvent('digarsari:data-refreshed', { detail: { force: forceReload } }));
+        } catch (e) { }
       });
     },
     openDocumentHub: function (sourceType, recordId) {
@@ -339,6 +450,10 @@
       if (!window.Alpine.store('app')) window.Alpine.store('app', window.DIGARSARI_APP_STORE_DEF);
       var appStore = window.Alpine.store('app');
       if (appStore && typeof appStore.init === 'function') appStore.init();
+      if (appStore && !appStore._storeReadyDispatched) {
+        appStore._storeReadyDispatched = true;
+        window.dispatchEvent(new CustomEvent('digarsari:app-store-ready', { detail: appStore }));
+      }
     }
   };
 

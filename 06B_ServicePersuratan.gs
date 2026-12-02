@@ -2,6 +2,23 @@
 /* 1. MAPPER BARIS TERPUSAT (HEADER-AWARE & ALIAS-AWARE)                     */
 /* ------------------------------------------------------------------------- */
 
+function resolvePersuratanTimestampVal_(row, cols) {
+  if (!row || !cols) return '';
+  if (cols.UPDATED_AT !== undefined && row[cols.UPDATED_AT]) {
+    return row[cols.UPDATED_AT];
+  }
+  return cols.CREATED_AT !== undefined ? row[cols.CREATED_AT] : '';
+}
+
+function ensurePersuratanUpdatedAtHeader_(sheet, sheetName, actualHeaders, cols) {
+  if (!sheet || !cols || cols.UPDATED_AT !== undefined) return cols;
+  var nextCol = (actualHeaders ? actualHeaders.length : sheet.getLastColumn()) + 1;
+  sheet.getRange(1, nextCol).setValue('UPDATED_AT');
+  if (Array.isArray(actualHeaders)) actualHeaders.push('UPDATED_AT');
+  invalidateSheetCache(sheetName);
+  return resolveSheetColumnMap0(sheetName, actualHeaders);
+}
+
 function mapSuratMasukRecord_(row, rowIndex, mIdx) {
   var cols = mIdx || getSchemaColumnMap0('SURAT_MASUK');
   var ym = parseYearMonth(row[cols.TGL_TERIMA]);
@@ -12,6 +29,7 @@ function mapSuratMasukRecord_(row, rowIndex, mIdx) {
     noSurat,
     cols.KODE_KLASIFIKASI !== undefined ? row[cols.KODE_KLASIFIKASI] : ''
   );
+  var stampVal = resolvePersuratanTimestampVal_(row, cols);
 
   return {
     id: String(row[cols.ID] || ('SM-' + rowIndex)).trim(),
@@ -31,7 +49,7 @@ function mapSuratMasukRecord_(row, rowIndex, mIdx) {
     file_url: String(row[cols.FILE_URL] || '').trim(),
     pengunggah: cleanDisplayCellText_(row[cols.PENGUNGGAH], ''),
     created_at: row[cols.CREATED_AT] ? formatDateYMD(row[cols.CREATED_AT]) : formatDateYMD(row[cols.TGL_TERIMA]),
-    updated_stamp: row[cols.CREATED_AT] ? formatDateSafe(row[cols.CREATED_AT]) : '',
+    updated_stamp: stampVal ? formatDateSafe(stampVal) : '',
     _monthNum: ym.month || 0
   };
 }
@@ -51,6 +69,7 @@ function mapSuratKeluarRecord_(row, rowIndex, kIdx) {
     var firstSeg = noSurat.split('/')[0].trim().toUpperCase();
     if (['B', 'T', 'R', 'SR'].indexOf(firstSeg) !== -1) sifatRaw = firstSeg;
   }
+  var stampVal = resolvePersuratanTimestampVal_(row, cols);
 
   return {
     id: String(row[cols.ID] || ('SK-' + rowIndex)).trim(),
@@ -71,7 +90,7 @@ function mapSuratKeluarRecord_(row, rowIndex, kIdx) {
     file_url: String(row[cols.FILE_URL] || '').trim(),
     pengunggah: cleanDisplayCellText_(row[cols.PENGUNGGAH], ''),
     created_at: row[cols.CREATED_AT] ? formatDateYMD(row[cols.CREATED_AT]) : formatDateYMD(row[cols.TGL_KIRIM]),
-    updated_stamp: row[cols.CREATED_AT] ? formatDateSafe(row[cols.CREATED_AT]) : '',
+    updated_stamp: stampVal ? formatDateSafe(stampVal) : '',
     _monthNum: ym.month || 0
   };
 }
@@ -88,6 +107,7 @@ function mapBeritaAcaraRecord_(row, rowIndex, bIdx) {
     noBa,
     cols.KODE_KLASIFIKASI !== undefined ? row[cols.KODE_KLASIFIKASI] : ''
   );
+  var stampVal = resolvePersuratanTimestampVal_(row, cols);
 
   return {
     id: idRaw || ('BA-ROW-' + (rowIndex + 1)),
@@ -107,7 +127,7 @@ function mapBeritaAcaraRecord_(row, rowIndex, bIdx) {
     file_url: String(row[cols.FILE_URL] || '').trim(),
     pengunggah: cleanDisplayCellText_(row[cols.PENGUNGGAH], ''),
     created_at: row[cols.CREATED_AT] ? formatDateYMD(row[cols.CREATED_AT]) : formatDateYMD(row[cols.TGL_BA]),
-    updated_stamp: row[cols.CREATED_AT] ? formatDateSafe(row[cols.CREATED_AT]) : '',
+    updated_stamp: stampVal ? formatDateSafe(stampVal) : '',
     _monthNum: ym.month || 0
   };
 }
@@ -239,8 +259,9 @@ function saveDokumenBackend(payload, currentUser, sessionToken) {
 
     if (tipeArsip === 'BERITA_ACARA') {
       var dataBA = sheet.getDataRange().getValues();
-      var actualHeadersBA = (dataBA && dataBA.length > 0) ? dataBA[0] : getSchemaHeaders('BERITA_ACARA');
+      var actualHeadersBA = (dataBA && dataBA.length > 0) ? dataBA[0].slice() : getSchemaHeaders('BERITA_ACARA');
       var schemaColsBA = resolveSheetColumnMap0('BERITA_ACARA', actualHeadersBA);
+      schemaColsBA = ensurePersuratanUpdatedAtHeader_(sheet, 'BERITA_ACARA', actualHeadersBA, schemaColsBA);
 
       if (payload.id) {
         var targetRowIndex = -1;
@@ -248,9 +269,8 @@ function saveDokumenBackend(payload, currentUser, sessionToken) {
         for (var b = 1; b < dataBA.length; b++) {
           var dbId = String(dataBA[b][schemaColsBA.ID] || '').trim();
           var fallbackId = 'BA-ROW-' + (b + 1);
-          var dbNoSurat = String(dataBA[b][schemaColsBA.NO_BA] || '').trim();
 
-          if (dbId === String(payload.id).trim() || fallbackId === String(payload.id).trim() || (safeNoSurat && dbNoSurat === safeNoSurat)) {
+          if (dbId === String(payload.id).trim() || fallbackId === String(payload.id).trim()) {
             targetRowIndex = b + 1;
             break;
           }
@@ -266,7 +286,7 @@ function saveDokumenBackend(payload, currentUser, sessionToken) {
               _rollbackDrive: isNewlyUploadedDriveFile
             };
           }
-          if (hasTimestampConflict(rowData[schemaColsBA.CREATED_AT], expectedStamp)) {
+          if (hasTimestampConflict(resolvePersuratanTimestampVal_(rowData, schemaColsBA), expectedStamp)) {
             return { success: false, message: 'Konflik Data: Berita Acara ini baru saja diubah oleh pengguna lain. Muat ulang data terlebih dahulu sebelum menyimpan.', _rollbackDrive: isNewlyUploadedDriveFile, _skipIdempotencyCache: true };
           }
 
@@ -343,8 +363,9 @@ function saveDokumenBackend(payload, currentUser, sessionToken) {
     var tglMainColKey = (tipeArsip === 'KELUAR') ? 'TGL_KIRIM' : 'TGL_TERIMA';
     var pihakColKey = (tipeArsip === 'KELUAR') ? 'TUJUAN' : 'PENGIRIM';
     var data = sheet.getDataRange().getValues();
-    var actualHeaders = (data && data.length > 0) ? data[0] : getSchemaHeaders(sheetName);
+    var actualHeaders = (data && data.length > 0) ? data[0].slice() : getSchemaHeaders(sheetName);
     var schemaCols = resolveSheetColumnMap0(sheetName, actualHeaders);
+    schemaCols = ensurePersuratanUpdatedAtHeader_(sheet, sheetName, actualHeaders, schemaCols);
 
     if (payload.id) {
       for (var i = 1; i < data.length; i++) {
@@ -358,7 +379,7 @@ function saveDokumenBackend(payload, currentUser, sessionToken) {
               _rollbackDrive: isNewlyUploadedDriveFile
             };
           }
-          if (hasTimestampConflict(existingRow[schemaCols.CREATED_AT], expectedStamp)) {
+          if (hasTimestampConflict(resolvePersuratanTimestampVal_(existingRow, schemaCols), expectedStamp)) {
             return { success: false, message: 'Konflik Data: Dokumen ini baru saja diubah oleh pengguna lain. Muat ulang data terlebih dahulu sebelum menyimpan.', _rollbackDrive: isNewlyUploadedDriveFile, _skipIdempotencyCache: true };
           }
 
@@ -598,8 +619,13 @@ function uploadBuktiTerimaBackend(payload, currentUser, sessionToken) {
     existingMeta.bukti_verif_note = '';
 
     try {
-      var metaCol1 = getColIndex1('SURAT_KELUAR', 'METADATA_JSON', actualHeaders);
+      var headersUpload = actualHeaders.slice();
+      skCols = ensurePersuratanUpdatedAtHeader_(sheet, 'SURAT_KELUAR', headersUpload, skCols);
+      var metaCol1 = getColIndex1('SURAT_KELUAR', 'METADATA_JSON', headersUpload);
       sheet.getRange(targetRow, metaCol1).setValue(JSON.stringify(existingMeta));
+      if (skCols.UPDATED_AT !== undefined) {
+        sheet.getRange(targetRow, skCols.UPDATED_AT + 1).setValue(new Date());
+      }
     } catch (writeErr) {
       if (newlyUploadedBuktiId) safeTrashDriveFile(newlyUploadedBuktiId);
       return { success: false, message: 'Gagal menyimpan metadata bukti pengiriman: ' + writeErr.message };
@@ -672,8 +698,13 @@ function verifyBuktiTerimaBackend(payload, currentUser, sessionToken) {
     existingMeta.bukti_verified_at = formatDateSafe(new Date());
     existingMeta.bukti_verif_note = cleanVerifNote;
 
-    var metaCol1 = getColIndex1('SURAT_KELUAR', 'METADATA_JSON', actualHeaders);
+    var headersVerify = actualHeaders.slice();
+    skCols = ensurePersuratanUpdatedAtHeader_(sheet, 'SURAT_KELUAR', headersVerify, skCols);
+    var metaCol1 = getColIndex1('SURAT_KELUAR', 'METADATA_JSON', headersVerify);
     sheet.getRange(targetRow, metaCol1).setValue(JSON.stringify(existingMeta));
+    if (skCols.UPDATED_AT !== undefined) {
+      sheet.getRange(targetRow, skCols.UPDATED_AT + 1).setValue(new Date());
+    }
 
     var noSurat = String(rowValues[skCols.NO_SURAT] || '-');
     var logAction = isApproved ? 'APPROVE_BUKTI_TERIMA' : 'REJECT_BUKTI_TERIMA';

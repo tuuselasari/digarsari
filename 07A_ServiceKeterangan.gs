@@ -22,57 +22,6 @@ var DIGARSARI_KETERANGAN_CONFIG = {
 };
 
 /**
- * Mengubah angka bulan (1-12) menjadi format Romawi standar naskah dinas.
- */
-function toRomanMonthKeterangan_(monthNum) {
-  var romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-  var m = parseInt(monthNum, 10);
-  return (m >= 1 && m <= 12) ? romans[m - 1] : 'I';
-}
-
-/**
- * Memformat tanggal YYYY-MM-DD menjadi format Indonesia (contoh: 29 November 2026).
- */
-function formatTanggalIndoKeterangan_(ymdStr) {
-  var clean = formatDateYMD(ymdStr);
-  if (!clean) return '';
-  var parts = clean.split('-');
-  if (parts.length !== 3) return clean;
-  var yr = parseInt(parts[0], 10);
-  var mo = parseInt(parts[1], 10);
-  var dy = parseInt(parts[2], 10);
-  var bulanNama = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-  ];
-  var namaBulan = (mo >= 1 && mo <= 12) ? bulanNama[mo - 1] : parts[1];
-  return dy + ' ' + namaBulan + ' ' + yr;
-}
-
-/**
- * Mengambil kode desa dari sheet CONFIG (default: 01.2006 untuk Desa Selasari).
- */
-function getKodeDesaKeterangan_(ss) {
-  try {
-    if (typeof getConfigMap === 'function') {
-      var cfg = getConfigMap();
-      if (cfg && cfg.KODE_DESA) return String(cfg.KODE_DESA).trim();
-    }
-    var targetSs = ss || getSpreadsheet();
-    var cfgData = getSheetValuesCached(targetSs, 'CONFIG');
-    if (cfgData && cfgData.length >= 2) {
-      for (var i = 1; i < cfgData.length; i++) {
-        if (String(cfgData[i][0] || '').trim().toUpperCase() === 'KODE_DESA') {
-          var v = String(cfgData[i][1] || '').trim();
-          if (v) return v;
-        }
-      }
-    }
-  } catch (e) {}
-  return '01.2006';
-}
-
-/**
  * Mengambil daftar template surat aktif yang relevan untuk modul KETERANGAN.
  */
 function getActiveKeteranganTemplatesBackend(sessionToken) {
@@ -214,20 +163,14 @@ function lookupPendudukForKeteranganBackend(queryPayload, sessionToken) {
           nikPlain = digits;
         }
 
-        var ttlGabung = [rowTmpLahir, rowTglLahir ? formatTanggalIndoKeterangan_(rowTglLahir) : ''].filter(Boolean).join(', ');
-        var alamatLengkap = rowAlamat;
-        if (rowRt || rowRw) {
-          alamatLengkap += (alamatLengkap ? ', ' : '') + 'RT ' + (rowRt || '-') + ' / RW ' + (rowRw || '-');
-        }
-        if (rowDusun) {
-          alamatLengkap += (alamatLengkap ? ', ' : '') + 'Dusun ' + rowDusun;
-        }
+        var ttlGabung = [rowTmpLahir, rowTglLahir ? formatTanggalIndo(rowTglLahir) : ''].filter(Boolean).join(', ');
+        var alamatLengkap = formatAlamatDusunRtRw(rowAlamat, rowRt, rowRw, rowDusun);
 
         matches.push({
           penduduk_id: rowId,
           nama_lengkap: rowNama,
           nik_plain: nikPlain,
-          nik_masked: rowMasked || (nikPlain && typeof maskIdentityDigits_ === 'function' ? maskIdentityDigits_(nikPlain) : '****'),
+          nik_masked: rowMasked || (nikPlain && typeof maskIdentityNumber_ === 'function' ? maskIdentityNumber_(nikPlain) : '****'),
           no_kk_masked: rowKkMasked || '',
           jenis_kelamin: rowJk,
           tempat_lahir: rowTmpLahir,
@@ -288,7 +231,7 @@ function mapKeteranganRecord_(row, rowIndex, cols) {
     no_surat: nomorSinkron,
     tgl_register: tglRegYmd,
     tgl_surat: tglSuratYmd,
-    tgl_surat_indo: formatTanggalIndoKeterangan_(tglSuratYmd),
+    tgl_surat_indo: formatTanggalIndo(tglSuratYmd),
     kode_jenis: String(row[m.KODE_JENIS] || '').trim(),
     jenis_keterangan: cleanDisplayCellText_(row[m.JENIS_KETERANGAN], 'Surat Keterangan'),
     template_id: String(row[m.TEMPLATE_ID] || '').trim(),
@@ -441,7 +384,7 @@ function formatNomorSuratKeterangan_(kodeKlasifikasi, noUrut3Digit, kodeDesa, ta
   var urutClean = String(noUrut3Digit || '1').replace(/[^0-9]/g, '');
   var urut = ('000' + (urutClean || '1')).slice(-3);
   if (urut === '000') urut = '001';
-  var desaCode = String(kodeDesa || '').trim() || getKodeDesaKeterangan_();
+  var desaCode = String(kodeDesa || '').trim() || getConfigBackend().KODE_DESA;
   var thn = String(tahun || new Date().getFullYear()).trim();
   return klas + '/' + urut + '-Ket./' + desaCode + '/' + thn;
 }
@@ -466,9 +409,12 @@ function buildNomorSuratKeterangan_(kodeKlasifikasi, noUrut3, tglSuratYmd, kodeD
  */
 function renderKeteranganDocumentHtml_(ss, recordObj) {
   var tpl = resolveSuratTemplateRecord_(ss, recordObj.template_id, recordObj.kode_jenis);
-  var bodyRaw = (tpl && tpl.body_template_html)
+  var rawTplBody = (tpl && tpl.body_template_html)
     ? tpl.body_template_html
     : 'Menerangkan bahwa pemohon tersebut di atas adalah warga Desa Selasari, Kecamatan Parigi, Kabupaten Pangandaran, yang memerlukan surat keterangan ini untuk keperluan: {{keperluan}}.';
+  var bodyRaw = (typeof sanitizeTemplateHtmlServer_ === 'function')
+    ? sanitizeTemplateHtmlServer_(rawTplBody)
+    : rawTplBody;
 
   var extra = (recordObj.data_tambahan && typeof recordObj.data_tambahan === 'object') ? recordObj.data_tambahan : {};
   var vars = {
@@ -477,8 +423,8 @@ function renderKeteranganDocumentHtml_(ss, recordObj) {
     NO_URUT: recordObj.no_urut || '001',
     KLASIFIKASI: (tpl && tpl.kode_klasifikasi) ? tpl.kode_klasifikasi : '400.12.1',
     TGL_SURAT: recordObj.tgl_surat || '',
-    TGL_SURAT_INDO: recordObj.tgl_surat_indo || formatTanggalIndoKeterangan_(recordObj.tgl_surat),
-    BULAN_ROMAWI: toRomanMonthKeterangan_(parseYearMonth(recordObj.tgl_surat || new Date()).month),
+    TGL_SURAT_INDO: recordObj.tgl_surat_indo || formatTanggalIndo(recordObj.tgl_surat),
+    BULAN_ROMAWI: toRomanMonth(parseYearMonth(recordObj.tgl_surat || new Date()).month),
     TAHUN: recordObj.tahun || String(new Date().getFullYear()),
     NAMA: recordObj.pemohon_nama || '-',
     NIK_MASKED: recordObj.pemohon_nik_masked || '****',
@@ -580,7 +526,7 @@ function saveKeteranganBackend(payload, currentUser, sessionToken) {
     var actualHeaders = (data && data.length > 0) ? data[0] : getSchemaHeaders('KETERANGAN');
     var cols = resolveSheetColumnMap0('KETERANGAN', actualHeaders);
     var username = actor.username || actor.name;
-    var kodeDesaCfg = getKodeDesaKeterangan_(ss);
+    var kodeDesaCfg = getConfigBackend().KODE_DESA;
 
     var tpl = resolveSuratTemplateRecord_(ss, payload.template_id, payload.kode_jenis);
     var kodeJenis = sanitizeSheetText(payload.kode_jenis || (tpl && tpl.kode_jenis) || 'SK_DOMISILI', 60).toUpperCase();
@@ -830,7 +776,7 @@ function terbitkanKeteranganBackend(payload, sessionToken) {
     var actualHeaders = data[0] || getSchemaHeaders('KETERANGAN');
     var cols = resolveSheetColumnMap0('KETERANGAN', actualHeaders);
     var username = actor.username || actor.name;
-    var kodeDesaCfg = getKodeDesaKeterangan_(ss);
+    var kodeDesaCfg = getConfigBackend().KODE_DESA;
 
     for (var i = 1; i < data.length; i++) {
       var row = data[i];
@@ -909,15 +855,6 @@ function batalkanKeteranganBackend(payload, sessionToken) {
   var p = (payload && typeof payload === 'object') ? payload : {};
   var recordId = String(p.id || p.recordId || '').trim();
   var alasan = sanitizeSheetText(p.alasan_batal || p.reason || '', 1000);
-  var statusNow = String(row[cols.STATUS_DOKUMEN] || 'DRAFT').trim().toUpperCase();
-
-  if (statusNow === 'BATAL') {
-    return {
-      success: false,
-      code: 'INVALID_TRANSITION',
-      message: 'Surat keterangan ini sudah berstatus BATAL sebelumnya.'
-    };
-  }
 
   if (!recordId) {
     return enrichApiResponse({ success: false, message: 'ID register surat keterangan wajib disertakan.' });
@@ -928,7 +865,6 @@ function batalkanKeteranganBackend(payload, sessionToken) {
       code: 'VALIDATION_ERROR',
       message: 'Alasan pembatalan wajib diisi minimal 5 karakter.'
     });
-    
   }
 
   return executeIdempotentMutation(p, actor, 'BATAL_KETERANGAN', function () {
@@ -945,6 +881,15 @@ function batalkanKeteranganBackend(payload, sessionToken) {
     for (var i = 1; i < data.length; i++) {
       var row = data[i];
       if (String(row[cols.ID] || '').trim() !== recordId) continue;
+
+      var statusNow = String(row[cols.STATUS_DOKUMEN] || 'DRAFT').trim().toUpperCase();
+      if (statusNow === 'BATAL') {
+        return {
+          success: false,
+          code: 'INVALID_TRANSITION',
+          message: 'Surat keterangan ini sudah berstatus BATAL sebelumnya.'
+        };
+      }
 
       var now = new Date();
       var cancellerLabel = actor.name + ' (' + String(actor.role || '').toUpperCase() + ')';

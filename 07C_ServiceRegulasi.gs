@@ -33,34 +33,6 @@ var DIGARSARI_REGULASI_CONFIG = {
   }
 };
 
-var BULAN_INDO_REGULASI_ = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-];
-
-/**
- * Memformat tanggal YYYY-MM-DD (hasil formatDateYMD di 02_CoreRepository.gs)
- * menjadi format panjang bahasa Indonesia (contoh: "01 Desember 2026")
- * tanpa bergantung pada helper modul lain.
- * @param {*} rawDate
- * @returns {string}
- */
-function formatTanggalIndoRegulasi_(rawDate) {
-  if (!rawDate) return '';
-  var ymd = formatDateYMD(rawDate);
-  if (!ymd) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
-    var parts = ymd.split('-');
-    var yearStr = parts[0];
-    var monthIdx = parseInt(parts[1], 10) - 1;
-    var dayStr = ('00' + parseInt(parts[2], 10)).slice(-2);
-    if (monthIdx >= 0 && monthIdx < 12) {
-      return dayStr + ' ' + BULAN_INDO_REGULASI_[monthIdx] + ' ' + yearStr;
-    }
-  }
-  return ymd;
-}
-
 /**
  * Memeriksa hak akses role aktor terhadap penetapan STATUS_HUKUM
  * berdasarkan GATEWAY_POLICY_.ROLE_GUARDS (00_Gateway.gs).
@@ -252,9 +224,9 @@ function mapRegulasiRecord_(row, rowIndex, cols) {
     nomor_dokumen: nomorDokumenClean,
     tahun_dokumen: cleanDisplayCellText_(row[m.TAHUN_DOKUMEN], tahunVal),
     tgl_penetapan: tglPenetapanYmd,
-    tgl_penetapan_indo: formatTanggalIndoRegulasi_(tglPenetapanYmd),
+    tgl_penetapan_indo: formatTanggalIndo(tglPenetapanYmd, { padDay: true }),
     tgl_kesepakatan_bpd: tglKesepakatanYmd,
-    tgl_kesepakatan_bpd_indo: formatTanggalIndoRegulasi_(tglKesepakatanYmd),
+    tgl_kesepakatan_bpd_indo: formatTanggalIndo(tglKesepakatanYmd, { padDay: true }),
     no_tgl_dilaporkan: cleanDisplayCellText_(row[m.NO_TGL_DILAPORKAN], ''),
     judul_tentang: cleanDisplayCellText_(row[m.JUDUL_TENTANG], '-'),
     ringkasan: cleanDisplayCellText_(row[m.RINGKASAN], ''),
@@ -264,7 +236,7 @@ function mapRegulasiRecord_(row, rowIndex, cols) {
     jenis_pengundangan: String(row[m.JENIS_PENGUNDANGAN] || 'NONE').trim().toUpperCase(),
     nomor_lembaran_berita: cleanDisplayCellText_(row[m.NOMOR_LEMBARAN_BERITA], ''),
     tgl_pengundangan: tglPengundanganYmd,
-    tgl_pengundangan_indo: formatTanggalIndoRegulasi_(tglPengundanganYmd),
+    tgl_pengundangan_indo: formatTanggalIndo(tglPengundanganYmd, { padDay: true }),
     riwayat_status: riwayatArr,
     file_utama_id: fileUtamaId,
     file_utama_url: fileUtamaUrl,

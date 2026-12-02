@@ -28,7 +28,7 @@
          class="view-panel space-y-5">
 
   <!-- TOOLBAR NAVIGASI SUB-BUKU, EKSPOR CSV & FILTER CETAK -->
-  <div class="no-print sticky top-2 sm:top-4 z-20 max-w-[320mm] mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-lg space-y-3">
+  <div class="no-print sticky top-[72px] z-20 max-w-[320mm] mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-lg space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <!-- 4 Sub-Tab Buku Administrasi -->
       <div class="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
@@ -137,7 +137,65 @@
   <!-- SUB-MENU 1: BUKU AGENDA (F4 LANDSCAPE 330.2mm x 215.9mm)                -->
   <!-- ======================================================================= -->
   <div id="subview-buku-agenda" x-show="subTab === 'AGENDA'" class="buku-admin-subview pt-2 space-y-6">
-    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+    <!-- TAMPILAN LAYAR (TEMA APLIKASI + KOLOM AUDIT) -->
+    <div class="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 dark:text-white">Buku Agenda</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" x-text="monthHeaderLabel + ' TAHUN ' + currentYear + ' • ' + filteredAgendaList.length + ' dokumen'"></p>
+        </div>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">Klik baris untuk membuka Hub Dokumen</span>
+      </div>
+      <div class="sticky-table-wrap">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <th class="px-3 py-2.5 font-bold w-12 text-center">NO.</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">JENIS &amp; TGL. KIRIM/TERIMA</th>
+              <th class="px-3 py-2.5 font-bold">NOMOR REGISTER &amp; TGL. DOK</th>
+              <th class="px-3 py-2.5 font-bold">KEPADA / DARI</th>
+              <th class="px-3 py-2.5 font-bold">RINGKASAN / PERIHAL</th>
+              <th class="px-3 py-2.5 font-bold">KETERANGAN</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">PEMBUAT</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">DIBUAT / DIPERBARUI</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-if="filteredAgendaList.length === 0">
+              <tr>
+                <td colspan="8" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">Tidak ada data surat yang sesuai dengan filter.</td>
+              </tr>
+            </template>
+            <template x-for="(item, idx) in filteredAgendaList" :key="'ui-' + getDocType(item) + '-' + item.id">
+              <tr @click="$store.app.openDocumentHub(getDocType(item), item.id)"
+                  class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer">
+                <td class="px-3 py-2.5 text-center font-semibold text-slate-600 dark:text-slate-300 align-top" x-text="idx + 1"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap">
+                  <div class="font-semibold text-slate-800 dark:text-slate-100" x-text="formatJenisLabel(item)"></div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400" x-text="formatShort(item.tgl_utama)"></div>
+                </td>
+                <td class="px-3 py-2.5 align-top">
+                  <div class="font-mono font-semibold text-indigo-700 dark:text-indigo-300" x-text="item.no_surat || '-'"></div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400" x-text="'Tgl: ' + formatShort(item.tgl_surat || item.tgl_utama)"></div>
+                </td>
+                <td class="px-3 py-2.5 align-top text-slate-700 dark:text-slate-200" x-text="item.pihak || '-'"></td>
+                <td class="px-3 py-2.5 align-top text-slate-700 dark:text-slate-200 max-w-xs" x-text="item.ringkasan || '-'"></td>
+                <td class="px-3 py-2.5 align-top text-slate-600 dark:text-slate-300" x-text="formatKeteranganAgenda(item)"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-slate-700 dark:text-slate-200 font-medium" x-text="item.pengunggah || '-'"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">
+                  <div x-show="item.created_at" x-text="'Dibuat: ' + formatShort(item.created_at)"></div>
+                  <div x-show="item.updated_stamp" x-text="'Update: ' + item.updated_stamp"></div>
+                  <div x-show="!item.created_at && !item.updated_stamp">-</div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TEMPLATE CETAK RESMI (F4 LANDSCAPE) -->
+    <div class="hidden print:block preview-scroll-container w-full overflow-x-auto pb-4">
       <div class="print-f4-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[297mm] max-w-[320mm] mx-auto space-y-3"
            style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.8cm 1.2cm; box-sizing: border-box; color: #000;">
         <div class="kop-surat-placeholder"></div>
@@ -183,16 +241,12 @@
                 </tr>
               </template>
               <template x-for="(item, idx) in filteredAgendaList" :key="getDocType(item) + '-' + item.id">
-                <tr @click="$store.app.openDocumentHub(getDocType(item), item.id)"
-                    class="hover:bg-blue-50/50 transition-colors cursor-pointer">
+                <tr>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="idx + 1"></td>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="formatJenisLabel(item)"></td>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(item.tgl_utama)"></td>
                   <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words">
                     <div x-text="item.no_surat || '-'"></div>
-                    <div x-show="extractKodeKlasifikasi(item)"
-                         x-text="'Klasifikasi: ' + extractKodeKlasifikasi(item)"
-                         style="font-size: 8pt;"></div>
                   </td>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(item.tgl_surat || item.tgl_utama)"></td>
                   <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="item.pihak || '-'"></td>
@@ -205,9 +259,9 @@
         </div>
 
         <!-- Blok Tanda Tangan 3 Pejabat -->
-        <div style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
+        <div style="font-family: Arial, sans-serif; font-size: 10pt; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
           <table class="agenda-signatures"
-                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt; color: #000;">
+                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt;">
             <tr>
               <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
                 <div style="line-height: 1.3;">
@@ -254,7 +308,57 @@
   <!-- SUB-MENU 2: BUKU BERITA ACARA (F4 PORTRAIT 215.9mm x 330.2mm)           -->
   <!-- ======================================================================= -->
   <div id="subview-buku-berita-acara" x-show="subTab === 'BERITA_ACARA'" class="buku-admin-subview pt-2 space-y-6">
-    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+    <!-- TAMPILAN LAYAR (TEMA APLIKASI + KOLOM AUDIT) -->
+    <div class="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 dark:text-white">Buku Berita Acara</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" x-text="monthHeaderLabel + ' TAHUN ' + currentYear + ' • ' + filteredBeritaAcaraList.length + ' dokumen'"></p>
+        </div>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">Klik baris untuk membuka Hub Dokumen</span>
+      </div>
+      <div class="sticky-table-wrap">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <th class="px-3 py-2.5 font-bold w-12 text-center">NO.</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">TANGGAL</th>
+              <th class="px-3 py-2.5 font-bold">NOMOR REGISTER</th>
+              <th class="px-3 py-2.5 font-bold">RINGKASAN / ISI</th>
+              <th class="px-3 py-2.5 font-bold">KETERANGAN</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">PEMBUAT</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">DIBUAT / DIPERBARUI</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-if="filteredBeritaAcaraList.length === 0">
+              <tr>
+                <td colspan="7" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">Belum ada data Berita Acara pada filter terpilih.</td>
+              </tr>
+            </template>
+            <template x-for="(ba, idx) in filteredBeritaAcaraList" :key="'ui-ba-' + ba.id">
+              <tr @click="$store.app.openDocumentHub('BERITA_ACARA', ba.id)"
+                  class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer">
+                <td class="px-3 py-2.5 text-center font-semibold text-slate-600 dark:text-slate-300 align-top" x-text="idx + 1"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-slate-700 dark:text-slate-200" x-text="formatShort(ba.tgl_surat || ba.tgl_utama)"></td>
+                <td class="px-3 py-2.5 align-top font-mono font-semibold text-indigo-700 dark:text-indigo-300" x-text="ba.no_surat || '-'"></td>
+                <td class="px-3 py-2.5 align-top text-slate-700 dark:text-slate-200 max-w-sm" x-text="ba.ringkasan || '-'"></td>
+                <td class="px-3 py-2.5 align-top text-slate-600 dark:text-slate-300" x-text="ba.ket || '-'"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-slate-700 dark:text-slate-200 font-medium" x-text="ba.pengunggah || '-'"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">
+                  <div x-show="ba.created_at" x-text="'Dibuat: ' + formatShort(ba.created_at)"></div>
+                  <div x-show="ba.updated_stamp" x-text="'Update: ' + ba.updated_stamp"></div>
+                  <div x-show="!ba.created_at && !ba.updated_stamp">-</div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TEMPLATE CETAK RESMI (F4 PORTRAIT) -->
+    <div class="hidden print:block preview-scroll-container w-full overflow-x-auto pb-4">
       <div class="print-f4-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] mx-auto space-y-3"
            style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.8cm 1.2cm; box-sizing: border-box; color: #000;">
         <div class="kop-surat-placeholder"></div>
@@ -294,15 +398,11 @@
                 </tr>
               </template>
               <template x-for="(ba, idx) in filteredBeritaAcaraList" :key="ba.id">
-                <tr @click="$store.app.openDocumentHub('BERITA_ACARA', ba.id)"
-                    class="hover:bg-purple-50/50 transition-colors cursor-pointer">
+                <tr>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="idx + 1"></td>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(ba.tgl_surat || ba.tgl_utama)"></td>
                   <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words">
                     <div x-text="ba.no_surat || '-'"></div>
-                    <div x-show="extractKodeKlasifikasi(ba)"
-                         x-text="'Klasifikasi: ' + extractKodeKlasifikasi(ba)"
-                         style="font-size: 8pt;"></div>
                   </td>
                   <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="ba.ringkasan || '-'"></td>
                   <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="ba.ket || '-'"></td>
@@ -312,9 +412,9 @@
           </table>
         </div>
 
-        <div style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
+        <div style="font-family: Arial, sans-serif; font-size: 10pt; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
           <table class="agenda-signatures"
-                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt; color: #000;">
+                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt;">
             <tr>
               <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
                 <div style="line-height: 1.3;">
@@ -361,7 +461,92 @@
   <!-- SUB-MENU 3: BUKU EKSPEDISI (F4 LANDSCAPE 330.2mm x 215.9mm)             -->
   <!-- ======================================================================= -->
   <div id="subview-buku-ekspedisi" x-show="subTab === 'EKSPEDISI'" class="buku-admin-subview pt-2 space-y-6">
-    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+    <!-- TAMPILAN LAYAR (TEMA APLIKASI + KOLOM AUDIT + AKSI) -->
+    <div class="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 dark:text-white">Buku Ekspedisi Surat Keluar</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" x-text="monthHeaderLabel + ' TAHUN ' + currentYear + ' • ' + filteredEkspedisiList.length + ' dokumen'"></p>
+        </div>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">Klik baris untuk membuka Hub Dokumen</span>
+      </div>
+      <div class="sticky-table-wrap">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <th class="px-3 py-2.5 font-bold w-12 text-center">NO.</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">TGL PENGIRIMAN</th>
+              <th class="px-3 py-2.5 font-bold">NOMOR &amp; TGL SURAT</th>
+              <th class="px-3 py-2.5 font-bold">ISI SINGKAT SURAT</th>
+              <th class="px-3 py-2.5 font-bold">DITUJUKAN KEPADA</th>
+              <th class="px-3 py-2.5 font-bold">STATUS &amp; PENERIMA</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">PEMBUAT</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">DIBUAT / DIPERBARUI</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-if="filteredEkspedisiList.length === 0">
+              <tr>
+                <td colspan="8" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">Belum ada data ekspedisi surat keluar.</td>
+              </tr>
+            </template>
+            <template x-for="(sk, idx) in filteredEkspedisiList" :key="'ui-eks-' + sk.id">
+              <tr @click="$store.app.openDocumentHub('KELUAR', sk.id)"
+                  class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer">
+                <td class="px-3 py-2.5 text-center font-semibold text-slate-600 dark:text-slate-300 align-top" x-text="idx + 1"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-slate-700 dark:text-slate-200" x-text="formatShort(sk.tgl_utama)"></td>
+                <td class="px-3 py-2.5 align-top">
+                  <div class="font-mono font-semibold text-indigo-700 dark:text-indigo-300" x-text="sk.no_surat || '-'"></div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400" x-text="'Tgl: ' + formatShort(sk.tgl_surat || sk.tgl_utama)"></div>
+                </td>
+                <td class="px-3 py-2.5 align-top text-slate-700 dark:text-slate-200 max-w-xs" x-text="sk.ringkasan || '-'"></td>
+                <td class="px-3 py-2.5 align-top text-slate-700 dark:text-slate-200" x-text="sk.pihak || '-'"></td>
+                <td class="px-3 py-2.5 align-top">
+                  <div class="mb-1">
+                    <template x-if="getEkspedisiState(sk) === 'TERKIRIM'">
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 text-[10px] font-bold">TERVERIFIKASI TERKIRIM</span>
+                    </template>
+                    <template x-if="getEkspedisiState(sk) === 'MENUNGGU_VERIFIKASI'">
+                      <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[10px] font-bold">MENUNGGU VERIFIKASI</span>
+                    </template>
+                    <template x-if="getEkspedisiState(sk) === 'DITOLAK'">
+                      <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300 text-[10px] font-bold">BUKTI DITOLAK</span>
+                    </template>
+                    <template x-if="getEkspedisiState(sk) === 'BELUM_ADA'">
+                      <span class="text-slate-400 text-[11px]">Belum ada tanda terima</span>
+                    </template>
+                  </div>
+                  <div class="text-[11px] text-slate-600 dark:text-slate-300" x-text="(sk.metadata && sk.metadata.bukti_penerima) ? ('Penerima: ' + sk.metadata.bukti_penerima) : (sk.ket || '-')"></div>
+                  <div class="mt-1.5 flex flex-wrap items-center gap-1" @click.stop>
+                    <button type="button"
+                            x-show="typeof window.openBuktiTerimaModal === 'function'"
+                            @click="window.openBuktiTerimaModal(sk)"
+                            class="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-[10px] font-bold transition cursor-pointer">
+                      Kelola Bukti
+                    </button>
+                    <button type="button"
+                            x-show="typeof window.openPengantarModal === 'function'"
+                            @click="window.openPengantarModal(sk)"
+                            class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded text-[10px] font-bold hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer">
+                      Pengantar
+                    </button>
+                  </div>
+                </td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-slate-700 dark:text-slate-200 font-medium" x-text="sk.pengunggah || '-'"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">
+                  <div x-show="sk.created_at" x-text="'Dibuat: ' + formatShort(sk.created_at)"></div>
+                  <div x-show="sk.updated_stamp" x-text="'Update: ' + sk.updated_stamp"></div>
+                  <div x-show="!sk.created_at && !sk.updated_stamp">-</div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TEMPLATE CETAK RESMI (F4 LANDSCAPE) -->
+    <div class="hidden print:block preview-scroll-container w-full overflow-x-auto pb-4">
       <div class="print-f4-page bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[297mm] max-w-[320mm] mx-auto space-y-3"
            style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.8cm 1.2cm; box-sizing: border-box; color: #000;">
         <div class="kop-surat-placeholder"></div>
@@ -403,15 +588,11 @@
                 </tr>
               </template>
               <template x-for="(sk, idx) in filteredEkspedisiList" :key="sk.id">
-                <tr @click="$store.app.openDocumentHub('KELUAR', sk.id)"
-                    class="hover:bg-blue-50/50 transition-colors cursor-pointer">
+                <tr>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="idx + 1"></td>
                   <td class="border border-black p-1.5 text-center align-middle" x-text="formatShort(sk.tgl_utama)"></td>
                   <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words">
                     <div x-text="sk.no_surat || '-'"></div>
-                    <div x-show="extractKodeKlasifikasi(sk)"
-                         x-text="'Klasifikasi: ' + extractKodeKlasifikasi(sk)"
-                         style="font-size: 8pt;"></div>
                     <div x-text="'Tgl: ' + formatShort(sk.tgl_surat || sk.tgl_utama)"></div>
                   </td>
                   <td class="border border-black p-1.5 text-left align-middle whitespace-normal break-words" x-text="sk.ringkasan || '-'"></td>
@@ -453,9 +634,9 @@
           </table>
         </div>
 
-        <div style="font-family: Arial, sans-serif; font-size: 10pt; color: #000; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
+        <div style="font-family: Arial, sans-serif; font-size: 10pt; margin-top: 20px; padding-top: 10px; page-break-inside: avoid !important; break-inside: avoid !important;">
           <table class="agenda-signatures"
-                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt; color: #000;">
+                 style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 10pt;">
             <tr>
               <td style="width: 33.33%; vertical-align: top; text-align: center; padding: 0 10px; border: none !important;">
                 <div style="line-height: 1.3;">
@@ -502,7 +683,72 @@
   <!-- SUB-MENU 4: BUKU PELAKSANA PERJALANAN DINAS (F4 PORTRAIT 215.9x330.2mm) -->
   <!-- ======================================================================= -->
   <div id="subview-buku-rekap-tugas" x-show="subTab === 'REKAP_TUGAS'" class="buku-admin-subview pt-2 space-y-6">
-    <div class="preview-scroll-container w-full overflow-x-auto pb-4">
+    <!-- TAMPILAN LAYAR (TEMA APLIKASI + KOLOM AUDIT) -->
+    <div class="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 dark:text-white">Buku Register SPT &amp; Pelaksana Perjalanan Dinas</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" x-text="monthHeaderLabel + ' TAHUN ' + currentYear + ' • ' + filteredRekapTugasDocs.length + ' dokumen SPT'"></p>
+        </div>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">Klik baris untuk membuka Hub Dokumen</span>
+      </div>
+      <div class="sticky-table-wrap">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <th class="px-3 py-2.5 font-bold w-12 text-center">NO.</th>
+              <th class="px-3 py-2.5 font-bold">NOMOR &amp; TGL REGISTER</th>
+              <th class="px-3 py-2.5 font-bold">MAKSUD / KEGIATAN</th>
+              <th class="px-3 py-2.5 font-bold">RINCIAN</th>
+              <th class="px-3 py-2.5 font-bold">PELAKSANA TUGAS</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">PEMBUAT</th>
+              <th class="px-3 py-2.5 font-bold whitespace-nowrap">DIBUAT / DIPERBARUI</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-if="filteredRekapTugasDocs.length === 0">
+              <tr>
+                <td colspan="7" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400">Belum ada data Surat Perintah Tugas (SPT) untuk periode ini.</td>
+              </tr>
+            </template>
+            <template x-for="doc in filteredRekapTugasDocs" :key="'ui-tgs-' + doc.tugasId">
+              <tr @click="$store.app.openDocumentHub('TUGAS', doc.tugasId)"
+                  class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer">
+                <td class="px-3 py-2.5 text-center font-semibold text-slate-600 dark:text-slate-300 align-top" x-text="doc.noUrutSpt"></td>
+                <td class="px-3 py-2.5 align-top">
+                  <div class="font-mono font-semibold text-indigo-700 dark:text-indigo-300" x-text="doc.nomorSpt"></div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400" x-text="'Tgl: ' + doc.tglRegister"></div>
+                </td>
+                <td class="px-3 py-2.5 align-top text-slate-700 dark:text-slate-200 max-w-xs" x-text="doc.maksud"></td>
+                <td class="px-3 py-2.5 align-top text-slate-600 dark:text-slate-300 max-w-xs" x-text="doc.rincian"></td>
+                <td class="px-3 py-2.5 align-top">
+                  <div class="space-y-1">
+                    <template x-for="(p, pIdx) in doc.personil" :key="doc.tugasId + '-p-' + pIdx">
+                      <div class="flex items-start gap-1.5">
+                        <span class="text-slate-400 font-semibold min-w-[16px]" x-show="doc.personil.length > 1" x-text="(pIdx + 1) + '.'"></span>
+                        <div>
+                          <div class="font-semibold text-slate-800 dark:text-slate-100 leading-tight" x-text="p.nama"></div>
+                          <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight" x-show="p.jabatan" x-text="p.jabatan"></div>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-slate-700 dark:text-slate-200 font-medium" x-text="doc.pengunggah || '-'"></td>
+                <td class="px-3 py-2.5 align-top whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">
+                  <div x-show="doc.created_at" x-text="'Dibuat: ' + formatShort(doc.created_at)"></div>
+                  <div x-show="doc.updated_stamp" x-text="'Update: ' + doc.updated_stamp"></div>
+                  <div x-show="!doc.created_at && !doc.updated_stamp">-</div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TEMPLATE CETAK RESMI (F4 PORTRAIT) -->
+    <div class="hidden print:block preview-scroll-container w-full overflow-x-auto pb-4">
       <div class="print-f4-page rekap-tugas-sheet bg-white rounded-none border-2 border-slate-300 shadow-md min-w-[215.9mm] max-w-[215.9mm] mx-auto space-y-4"
            style="font-family: Arial, sans-serif; font-size: 11pt; padding: 0.4in 0.5in; box-sizing: border-box; color: #000;">
         <div class="kop-surat-placeholder"></div>
@@ -536,17 +782,13 @@
               </tr>
             </template>
             <template x-for="row in filteredRekapTugasRows" :key="row.key">
-              <tr @click="$store.app.openDocumentHub('TUGAS', row.tugasId)"
-                  class="hover:bg-indigo-50/40 transition-colors cursor-pointer">
+              <tr>
                 <template x-if="row.isFirst">
                   <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-center align-top" x-text="row.noUrutSpt"></td>
                 </template>
                 <template x-if="row.isFirst">
                   <td :rowspan="row.rowSpan" class="border border-black p-1.5 text-left align-top whitespace-normal break-words">
                     <div x-text="row.nomorSpt"></div>
-                    <div x-show="row.kodeKlasifikasi"
-                         x-text="'Klasifikasi: ' + row.kodeKlasifikasi"
-                         style="font-size: 8pt;"></div>
                     <div x-text="'Tgl: ' + row.tglRegister"></div>
                   </td>
                 </template>
@@ -825,7 +1067,7 @@
         });
       },
 
-      get filteredRekapTugasRows() {
+      get filteredRekapTugasDocs() {
         var self = this;
         var yr = this.currentYear;
         var q = this.searchQuery.toLowerCase().trim();
@@ -834,16 +1076,17 @@
           var tglRef = t.tgl_berangkat || t.tgl_spt || '';
           if (self.monthFilter !== 'ALL' && self.extractMonth(tglRef) !== self.monthFilter) return false;
           if (q) {
-            var hay = [t.no_urut, t.nomor_spt, t.maksud_tugas, t.tempat_tujuan, t.pelaksana_utama].join(' ').toLowerCase();
+            var pengikutText = Array.isArray(t.pengikut)
+              ? t.pengikut.map(function (pg) { return (pg && pg.nama) || ''; }).join(' ')
+              : '';
+            var hay = [t.no_urut, t.nomor_spt, t.maksud_tugas, t.tempat_tujuan, t.pelaksana_utama, pengikutText].join(' ').toLowerCase();
             if (hay.indexOf(q) === -1) return false;
           }
           return true;
         });
 
-        var rows = [];
         var sptSeq = 1;
-        var counter = 1;
-        list.forEach(function (item) {
+        return list.map(function (item) {
           var seqSpt = sptSeq++;
           var t1 = self.formatShort(item.tgl_berangkat);
           var t2 = self.formatShort(item.tgl_kembali);
@@ -867,22 +1110,46 @@
           }
           if (personil.length === 0) personil.push({ nama: '-', jabatan: '' });
 
-          personil.forEach(function (p, idx) {
+          return {
+            tugasId: item.id,
+            noUrutSpt: seqSpt,
+            nomorSpt: item.nomor_spt || '-',
+            kodeKlasifikasi: kodeKlas,
+            tglRegister: tglRegister,
+            tglRange: tglRange,
+            maksud: item.maksud_tugas || '-',
+            rincian: rincianStr,
+            personil: personil,
+            pengunggah: item.pengunggah || '',
+            created_at: item.created_at || '',
+            updated_stamp: item.updated_stamp || ''
+          };
+        });
+      },
+
+      get filteredRekapTugasRows() {
+        var rows = [];
+        var counter = 1;
+        this.filteredRekapTugasDocs.forEach(function (doc) {
+          doc.personil.forEach(function (p, idx) {
             rows.push({
-              key: item.id + '_' + idx,
-              tugasId: item.id,
+              key: doc.tugasId + '_' + idx,
+              tugasId: doc.tugasId,
               isFirst: idx === 0,
-              rowSpan: personil.length,
-              noUrutSpt: seqSpt,
+              rowSpan: doc.personil.length,
+              noUrutSpt: doc.noUrutSpt,
               rowNo: counter++,
-              nomorSpt: item.nomor_spt || '-',
-              kodeKlasifikasi: kodeKlas,
-              tglRegister: tglRegister,
-              tglRange: tglRange,
-              maksud: item.maksud_tugas || '-',
-              rincian: rincianStr,
+              nomorSpt: doc.nomorSpt,
+              kodeKlasifikasi: doc.kodeKlasifikasi,
+              tglRegister: doc.tglRegister,
+              tglRange: doc.tglRange,
+              maksud: doc.maksud,
+              rincian: doc.rincian,
               nama: p.nama,
-              jabatan: p.jabatan
+              jabatan: p.jabatan,
+              pengunggah: doc.pengunggah,
+              created_at: doc.created_at,
+              updated_stamp: doc.updated_stamp
             });
           });
         });
